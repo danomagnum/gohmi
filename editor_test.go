@@ -178,7 +178,7 @@ func TestRealScreens(t *testing.T) {
 
 func TestEditorServer(t *testing.T) {
 	dir := t.TempDir()
-	defer func(old string, on bool) { *screenDir, *editEnabled, undo_stack = old, on, nil }(*screenDir, *editEnabled)
+	defer func(old string, on bool) { *screenDir, *editEnabled, undo_stack, drafts = old, on, nil, map[string]draft{} }(*screenDir, *editEnabled)
 	*screenDir, *editEnabled = dir, true
 	original := "{% include 'nav.html' %}\n<div class=\"card\">\n\t<div hmi-read=\"A\"></div>\n</div>\n"
 	files := map[string]string{
@@ -226,14 +226,40 @@ func TestEditorServer(t *testing.T) {
 	if code, _ := do("POST", "/editor/change", "application/json", bad); code == 200 {
 		t.Error("got out of the screen directory")
 	}
-	if code, body := do("POST", "/editor/change", "application/json", edit); code != 200 || on_disk() != strings.Replace(original, `"A"`, `"B"`, 1) {
-		t.Errorf("update: %d %s", code, body)
+	if code, body := do("POST", "/editor/change", "application/json", edit); code != 200 || on_disk() != original {
+		t.Errorf("update should only change the draft: %d %s", code, body)
+	}
+	if _, page := do("GET", "/edit/s", "", nil); !strings.Contains(page, `hmi-read="B"`) || !strings.Contains(page, `"unsaved":["s.html"]`) {
+		t.Errorf("the draft isn't shown: %s", page)
 	}
 	if code, _ := do("POST", "/editor/change", "application/json", edit); code != 409 {
 		t.Errorf("an out of date change got %d", code)
 	}
 	if code, body := do("POST", "/editor/undo", "application/json", struct{}{}); code != 200 || on_disk() != original {
 		t.Errorf("undo: %d %s", code, body)
+	}
+	if len(drafts) != 0 {
+		t.Error("undoing everything should leave nothing to save")
+	}
+
+	empty := struct{}{}
+	changed := strings.Replace(original, `"A"`, `"B"`, 1)
+	do("POST", "/editor/change", "application/json", edit)
+	if code, _ := do("POST", "/editor/discard", "application/json", empty); code != 200 || len(drafts) != 0 {
+		t.Errorf("discard: %d", code)
+	}
+	do("POST", "/editor/change", "application/json", edit)
+	if code, body := do("POST", "/editor/save", "application/json", empty); code != 200 || on_disk() != changed || len(drafts) != 0 {
+		t.Errorf("save: %d %s", code, body)
+	}
+	// Undo still works after a save, as a new unsaved change.
+	if code, _ := do("POST", "/editor/undo", "application/json", empty); code != 200 || on_disk() != changed || drafts["s.html"].src != original {
+		t.Errorf("undo after save: %d", code)
+	}
+	// Someone else's change must not get overwritten.
+	os.WriteFile(filepath.Join(dir, "s.html"), []byte("theirs"), 0640)
+	if code, _ := do("POST", "/editor/save", "application/json", empty); code != 409 || on_disk() != "theirs" {
+		t.Errorf("saving over another change: %d", code)
 	}
 	if info, _ := os.Stat(filepath.Join(dir, "s.html")); info.Mode().Perm() != 0640 {
 		t.Errorf("file mode changed to %v", info.Mode())

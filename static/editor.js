@@ -1,6 +1,6 @@
 // Screen editor.  Runs on /edit/ pages, where every element has an hmi-src="file:position" attribute
-// saying where it is in the source.  Changes are sent to the server, which makes them in the source
-// file, and then the page is reloaded.
+// saying where it is in the source.  Changes are sent to the server, which makes them in its draft
+// of the source file, and then the page is reloaded to show it.  The files are written by "Save all".
 (function(){
 	"use strict";
 
@@ -109,11 +109,21 @@
 		return make("button", {type: "button", textContent: text, onclick: action, className: className || ""});
 	}
 
+	var save_button = button("Save all", save_all, "primary");
+	var discard_button = button("Discard all", discard_all);
+	var unsaved_note = make("p", {className: "note"});
+
 	panel.append(
 		make("div", {}, [
+			save_button,
 			button("Undo", undo),
-			make("a", {href: "/view/" + encodeURIComponent(page.screen), textContent: "Done editing"})
+			discard_button,
+			make("a", {href: "/view/" + encodeURIComponent(page.screen), textContent: "Done", onclick: function(){
+				return !has_unsaved() || confirm("There are changes that haven't been saved. Leave anyway?\n\n" +
+					"They will still be here if you come back to the editor, until the server is restarted.");
+			}})
 		]),
+		unsaved_note,
 		error_box,
 		details,
 		make("h3", {textContent: "Add"}),
@@ -161,26 +171,78 @@
 
 	var busy = false;
 
-	async function send(path, body){
+	// Run something that changes the draft, one at a time, and then show the result.  action returns the
+	// place to select after that, or null.
+	async function run(action){
 		if (busy) return;
 		busy = true;
 		show_error("");
 		try{
-			var result = await request(path, body);
-			reload(result.start >= 0 ? result : null);
+			reload(await action());
 		} catch (error) {
 			show_error(error.message);
 			busy = false;
 		}
 	}
 
-	function change(action, file, more){
-		return send("/editor/change", Object.assign({
+	async function request_change(action, file, more){
+		var result = await request("/editor/change", Object.assign({
 			screen: page.screen,
 			file: file,
 			hash: page.hashes[file],
 			action: action
 		}, more));
+		page.hashes[file] = result.hash;
+		return result;
+	}
+
+	// Put what has been typed for the selected element into the draft.  Everything after it in the file
+	// moves, so the positions on this page are corrected to match.
+	async function apply_typed(){
+		var changes = typed_changes();
+		if (!changes) return;
+		var at = selected.place;
+		var result = await request_change("update", at.file, Object.assign({start: at.start}, changes));
+		selected.changes = null;
+		document.querySelectorAll("[hmi-src]").forEach(function(element){
+			var p = place(element);
+			if (p.file === at.file && p.start > at.start){
+				element.setAttribute("hmi-src", p.file + ":" + (p.start + result.delta));
+			}
+		});
+	}
+
+	// make_details is called after anything typed is applied, since that can move elements.
+	function change(action, file, make_details){
+		return run(async function(){
+			await apply_typed();
+			var result = await request_change(action, file, make_details());
+			return result.start >= 0 ? result : null;
+		});
+	}
+
+	function save_all(){
+		run(async function(){
+			await apply_typed();
+			await request("/editor/save", {});
+			return selected && place(selected.element);
+		});
+	}
+
+	function discard_all(){
+		if (!has_unsaved()) return;
+		if (!confirm("Throw away every unsaved change" + (page.unsaved.length ? " in " + page.unsaved.join(", ") : "") + "?")) return;
+		run(async function(){
+			await request("/editor/discard", {});
+			return null;
+		});
+	}
+
+	function show_unsaved(){
+		var typed = typed_changes() !== null;
+		save_button.disabled = discard_button.disabled = !has_unsaved();
+		unsaved_note.textContent = page.unsaved.length ? "Not saved yet: " + page.unsaved.join(", ") :
+			typed ? "Not saved yet" : "Everything is saved.";
 	}
 
 	function reload(select){
@@ -191,15 +253,24 @@
 	}
 
 	function undo(){
-		if (!is_dirty_warned()) send("/editor/undo", {});
+		// What was typed last is the first thing to go.
+		if (typed_changes()){
+			select(selected.element);
+			return;
+		}
+		run(async function(){
+			await request("/editor/undo", {});
+			return null;
+		});
 	}
 
 	function add(source){
-		if (is_dirty_warned()) return;
 		if (selected){
-			change("insert", selected.place.file, {target: selected.place.start, where: where_select.value, html: source});
+			change("insert", selected.place.file, function(){
+				return {target: selected.place.start, where: where_select.value, html: source};
+			});
 		}else{
-			change("insert", page.screen + ".html", {target: -1, html: source});
+			change("insert", page.screen + ".html", function(){ return {target: -1, html: source}; });
 		}
 	}
 
@@ -207,11 +278,25 @@
 
 	var selected = null; // {element, place, info, changes()}
 
-	// True, with a message, if there are changes that would get lost.
-	function is_dirty_warned(){
-		if (!selected || !selected.changes || !selected.changes()) return false;
-		show_error("Save or cancel the changes to this element first.");
-		return true;
+	// What was typed in the panel and isn't in the draft yet, or null.
+	function typed_changes(){
+		return selected && selected.changes ? selected.changes() : null;
+	}
+
+	function has_unsaved(){
+		return page.unsaved.length > 0 || typed_changes() !== null;
+	}
+
+	// Pick something else, keeping what was typed for the current element.
+	function go_to(element){
+		if (!typed_changes()){
+			select(element);
+			return;
+		}
+		run(async function(){
+			await apply_typed();
+			return element && place(element);
+		});
 	}
 
 	async function select(element){
@@ -253,9 +338,7 @@
 		}
 		var path = make("p", {className: "path"});
 		parents.forEach(function(parent){
-			path.append(make("a", {textContent: describe(parent), onclick: function(){
-				if (!is_dirty_warned()) select(parent);
-			}}), " \u203a ");
+			path.append(make("a", {textContent: describe(parent), onclick: function(){ go_to(parent); }}), " \u203a ");
 		});
 		path.append(make("b", {textContent: describe(element)}));
 		details.append(path, make("p", {className: "note", textContent: at.file + ", line " + info.line}));
@@ -270,7 +353,7 @@
 		var form = make("form");
 		form.addEventListener("submit", function(event){
 			event.preventDefault();
-			save();
+			go_to(element);
 		});
 		details.append(form);
 
@@ -308,10 +391,10 @@
 		var options_before = JSON.stringify(info.options);
 
 		form.append(
-			make("button", {type: "submit", textContent: "Save", className: "primary"}),
-			button("Cancel", function(){ select(element); }),
+			make("button", {type: "submit", textContent: "Preview"}),
+			button("Revert", function(){ select(element); }),
 			button("Duplicate", function(){
-				if (!is_dirty_warned()) change("duplicate", at.file, {start: at.start});
+				change("duplicate", at.file, function(){ return {start: at.start}; });
 			}),
 			button("Delete", remove)
 		);
@@ -329,13 +412,10 @@
 		};
 	}
 
-	function save(){
-		var changes = selected.changes();
-		if (changes) change("update", selected.place.file, Object.assign({start: selected.place.start}, changes));
-	}
-
 	function remove(){
-		if (selected && selected.info) change("delete", selected.place.file, {start: selected.place.start});
+		if (!selected || !selected.info) return;
+		selected.changes = null; // no point in applying these first
+		change("delete", selected.place.file, function(){ return {start: selected.place.start}; });
 	}
 
 	function options_form(form, options){
@@ -447,10 +527,6 @@
 		if (!press.element) return;
 		if (!press.dragging){
 			if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < 6) return;
-			if (is_dirty_warned()){
-				press = null;
-				return;
-			}
 			press.dragging = true;
 			show_box(hover_box, press.element);
 		}
@@ -464,10 +540,11 @@
 		show_drop(null);
 		if (!done) return;
 		if (!done.dragging){
-			if (!is_dirty_warned()) select(done.hit);
+			go_to(done.hit);
 		}else if (done.drop){
-			var from = place(done.element);
-			change("move", from.file, {start: from.start, target: place(done.drop.element).start, where: done.drop.where});
+			change("move", place(done.element).file, function(){
+				return {start: place(done.element).start, target: place(done.drop.element).start, where: done.drop.where};
+			});
 		}
 	});
 
@@ -516,12 +593,17 @@
 	}
 
 	window.addEventListener("keydown", function(event){
+		if (event.key === "s" && (event.ctrlKey || event.metaKey)){
+			event.preventDefault();
+			save_all();
+			return;
+		}
 		if (panel.contains(event.target)) return;
 		if (event.key === "Escape"){
 			if (press){
 				press = null;
 				show_drop(null);
-			}else if (!is_dirty_warned()) select(null);
+			}else go_to(null);
 		}
 		else if (event.key === "Delete") remove();
 		else if (event.key === "z" && (event.ctrlKey || event.metaKey)) undo();
@@ -530,13 +612,16 @@
 	});
 
 	window.addEventListener("beforeunload", function(event){
-		if (!busy && selected && selected.changes && selected.changes()) event.preventDefault();
+		if (!busy && typed_changes()) event.preventDefault();
 	});
 
 	// Elements move around as values come in.
 	setInterval(function(){
 		if (selected && !press) show_box(selected_box, selected.element);
+		show_unsaved();
 	}, 500);
+	panel.addEventListener("input", show_unsaved);
+	show_unsaved();
 	window.addEventListener("resize", function(){ show_box(selected_box, selected && selected.element); });
 
 	// ---- start, going back to how things were before a reload ----

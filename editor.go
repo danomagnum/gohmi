@@ -31,10 +31,56 @@ func register_editor(mux *http.ServeMux) {
 	mux.HandleFunc("GET /editor/element", edit_get_element)
 	mux.HandleFunc("POST /editor/change", edit_change)
 	mux.HandleFunc("POST /editor/undo", edit_undo)
+	mux.HandleFunc("POST /editor/save", edit_save)
+	mux.HandleFunc("POST /editor/discard", edit_discard)
 }
 
-// edit_mutex is held while a screen file is being changed.
+// edit_mutex protects drafts and undo_stack.
 var edit_mutex sync.Mutex
+
+// draft is a changed file that hasn't been saved yet.  Only the editor sees drafts: screens being
+// viewed keep using the file on disk until everything is saved.
+type draft struct {
+	base string // what was on disk when the first change was made
+	src  string
+}
+
+var drafts = map[string]draft{}
+
+// read_draft gets a file the way the editor should see it.
+func read_draft(file string) (string, error) {
+	if d, ok := drafts[file]; ok {
+		return d.src, nil
+	}
+	return read_screen(file)
+}
+
+func set_draft(file string, src string) error {
+	d, ok := drafts[file]
+	if !ok {
+		base, err := read_screen(file)
+		if err != nil {
+			return err
+		}
+		d.base = base
+	}
+	d.src = src
+	if d.src == d.base {
+		delete(drafts, file) // changed back to how it was
+	} else {
+		drafts[file] = d
+	}
+	return nil
+}
+
+func draft_files() []string {
+	files := []string{}
+	for file := range drafts {
+		files = append(files, file)
+	}
+	slices.Sort(files)
+	return files
+}
 
 type undo_entry struct {
 	file          string
@@ -97,7 +143,7 @@ func source_hash(src string) string {
 
 // edit_loader loads templates from the screen directory.
 //   - With annotate set, elements are marked with where they are in the source.
-//   - If a file is in replace, that is used instead of what is on disk.
+//   - Files that have a draft use that, and anything in replace goes before either.
 //   - The hash of every file that gets used is put in hashes.
 type edit_loader struct {
 	loaders.Loader
@@ -107,6 +153,7 @@ type edit_loader struct {
 	hashes   map[string]string
 }
 
+// new_edit_loader needs edit_mutex to be held.
 func new_edit_loader(annotate bool, replace map[string]string) (*edit_loader, error) {
 	root, err := filepath.Abs(*screenDir)
 	if err != nil {
@@ -116,7 +163,14 @@ func new_edit_loader(annotate bool, replace map[string]string) (*edit_loader, er
 	if err != nil {
 		return nil, err
 	}
-	return &edit_loader{l, root, annotate, replace, map[string]string{}}, nil
+	sources := map[string]string{}
+	for file, d := range drafts {
+		sources[file] = d.src
+	}
+	for file, src := range replace {
+		sources[file] = src
+	}
+	return &edit_loader{l, root, annotate, sources, map[string]string{}}, nil
 }
 
 func (l *edit_loader) Inherit(from string) (loaders.Loader, error) {
@@ -154,14 +208,17 @@ func (l *edit_loader) Read(path string) (io.Reader, error) {
 // ---- the page ----
 
 type edit_page_data struct {
-	Screen string              `json:"screen"`
-	Hashes map[string]string   `json:"hashes"` // of the source files this page was made from
-	Tags   []string            `json:"tags"`   // tags used by any screen, for suggestions
-	UsedBy map[string][]string `json:"usedBy"` // file -> the files that include it
+	Screen  string              `json:"screen"`
+	Hashes  map[string]string   `json:"hashes"`  // of the source files this page was made from
+	Unsaved []string            `json:"unsaved"` // files with a draft
+	Tags    []string            `json:"tags"`    // tags used by any screen, for suggestions
+	UsedBy  map[string][]string `json:"usedBy"`  // file -> the files that include it
 }
 
 func edit_page(w http.ResponseWriter, req *http.Request) {
 	screen := req.PathValue("screen")
+	edit_mutex.Lock()
+	defer edit_mutex.Unlock()
 	loader, err := new_edit_loader(true, nil)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -172,7 +229,7 @@ func edit_page(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, fmt.Sprintf("could not get screen: %v", err), http.StatusNotFound)
 		return
 	}
-	data := edit_page_data{Screen: screen, Hashes: loader.hashes}
+	data := edit_page_data{Screen: screen, Hashes: loader.hashes, Unsaved: draft_files()}
 	data.Tags, data.UsedBy = scan_screens()
 	js, err := json.Marshal(data) // escapes < and > so it is safe in a script
 	if err != nil {
@@ -199,7 +256,7 @@ func scan_screens() ([]string, map[string][]string) {
 		if err != nil {
 			return nil
 		}
-		src, err := read_screen(file)
+		src, err := read_draft(file)
 		if err != nil {
 			return nil
 		}
@@ -263,7 +320,9 @@ func edit_get_element(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "bad start", http.StatusBadRequest)
 		return
 	}
-	src, err := read_screen(file)
+	edit_mutex.Lock()
+	src, err := read_draft(file)
+	edit_mutex.Unlock()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
@@ -409,7 +468,7 @@ func edit_change(w http.ResponseWriter, req *http.Request) {
 	edit_mutex.Lock()
 	defer edit_mutex.Unlock()
 
-	src, err := read_screen(e.File)
+	src, err := read_draft(e.File)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
@@ -428,18 +487,22 @@ func edit_change(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	if out != src {
-		if err := write_screen(e.File, out); err != nil {
+		if err := set_draft(e.File, out); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		log.Printf("editor: %s in %s", e.Action, e.File)
 		undo_stack = append(undo_stack, undo_entry{e.File, src, out})
 		if len(undo_stack) > undo_limit {
 			undo_stack = undo_stack[1:]
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]any{"file": e.File, "start": start})
+	json.NewEncoder(w).Encode(map[string]any{
+		"file":  e.File,
+		"start": start,
+		"hash":  source_hash(out),
+		"delta": len(out) - len(src), // how far everything after an updated element moved
+	})
 }
 
 func edit_undo(w http.ResponseWriter, req *http.Request) {
@@ -453,7 +516,7 @@ func edit_undo(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	last := undo_stack[len(undo_stack)-1]
-	src, err := read_screen(last.file)
+	src, err := read_draft(last.file)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -462,12 +525,58 @@ func edit_undo(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, last.file+" was changed by something else since, so it can't be undone here", http.StatusConflict)
 		return
 	}
-	if err := write_screen(last.file, last.before); err != nil {
+	if err := set_draft(last.file, last.before); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	undo_stack = undo_stack[:len(undo_stack)-1]
-	log.Printf("editor: undo in %s", last.file)
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{"file": last.file})
+}
+
+// edit_save writes every draft to its file.
+func edit_save(w http.ResponseWriter, req *http.Request) {
+	if !edit_json(w, req, &struct{}{}) {
+		return
+	}
+	edit_mutex.Lock()
+	defer edit_mutex.Unlock()
+
+	// Check all of them first so that a problem with one doesn't leave the rest half done.
+	files := draft_files()
+	for _, file := range files {
+		on_disk, err := read_screen(file)
+		if err != nil {
+			http.Error(w, "nothing was saved: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if on_disk != drafts[file].base {
+			http.Error(w, "nothing was saved: "+file+" was changed by something else since you started editing it. "+
+				"Put it back how it was, or discard the changes made here.", http.StatusConflict)
+			return
+		}
+	}
+	for _, file := range files {
+		if err := write_screen(file, drafts[file].src); err != nil {
+			http.Error(w, fmt.Sprintf("could not save %s: %v", file, err), http.StatusInternalServerError)
+			return
+		}
+		delete(drafts, file)
+		log.Printf("editor: saved %s", file)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]any{"saved": files})
+}
+
+// edit_discard drops every draft.
+func edit_discard(w http.ResponseWriter, req *http.Request) {
+	if !edit_json(w, req, &struct{}{}) {
+		return
+	}
+	edit_mutex.Lock()
+	defer edit_mutex.Unlock()
+	clear(drafts)
+	undo_stack = nil
+	w.Header().Set("Content-Type", "application/json")
+	io.WriteString(w, "{}")
 }

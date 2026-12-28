@@ -64,4 +64,5 @@ body {
 #hmi-editor-panel .path a { color: #1976d2; cursor: pointer; }
 #hmi-editor-panel .options { display: grid; grid-template-columns: 3fr 6fr 3fr auto; gap: 3px; }
 #hmi-editor-panel .options button { margin: 0; }
+#hmi-editor-panel button:disabled { opacity: 0.5; }
 #hmi-editor-panel .primary { background: #1976d2; color: #fff; border: 1px solid #1976d2; }
