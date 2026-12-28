@@ -9,6 +9,11 @@
 //   hmi-toggle="tag"     Read the tag, and on click write whichever of press/release it isn't.
 //   hmi-graph="tag"      Read the tag, but leave the display to whatever listens for hmi:update.
 //
+//   hmi-trend="Field"    On an iframe: show a historian graph of one or more (comma separated) of the
+//                        fields it records.  hmi-hours, hmi-min, hmi-max and hmi-pencolor (also comma
+//                        separated) set it up.  The historian's address comes from the closest
+//                        hmi-historian="http://host:port", normally on the body.
+//
 //   hmi-format="%.1f"    sprintf format for hmi-read.
 //   hmi-prefix="PLC/Program:Main."
 //                        Put in front of the tags on this element and everything inside of it.
@@ -62,6 +67,8 @@ var hmi = (function(){
 
 	// Resolves to true if the write worked.
 	async function write(tag, value, options){
+		// The screen is only a drawing while it is being edited.
+		if (window.HMI_EDIT) return false;
 		var path = "/write/" + tag.split("/").map(encodeURIComponent).join("/");
 		try{
 			await post(path, Object.assign({body: new URLSearchParams({value: value})}, options));
@@ -191,6 +198,30 @@ var hmi = (function(){
 		element.setAttribute("aria-pressed", normalize(value) === normalize(press_value(element)));
 	}
 
+	// ---- historian graphs ----
+
+	function split(element, attr){
+		return (element.getAttribute(attr) || "").split(",").map(function(s){ return s.trim(); }).filter(Boolean);
+	}
+
+	function setup_trends(){
+		document.querySelectorAll("iframe[hmi-trend]").forEach(function(element){
+			var parent = element.closest("[hmi-historian]");
+			if (!parent){
+				console.error("no hmi-historian address for", element);
+				return;
+			}
+			var query = new URLSearchParams();
+			split(element, "hmi-trend").forEach(function(field){ query.append("field", field); });
+			split(element, "hmi-pencolor").forEach(function(color){ query.append("color", color); });
+			["hours", "min", "max"].forEach(function(name){
+				var value = element.getAttribute("hmi-" + name);
+				if (value) query.set(name, value);
+			});
+			element.src = parent.getAttribute("hmi-historian").replace(/\/+$/, "") + "/graph?" + query;
+		});
+	}
+
 	// ---- reading ----
 
 	function set_stale(element){
@@ -290,6 +321,7 @@ var hmi = (function(){
 			element.disabled = true;
 		});
 
+		setup_trends();
 		setup_momentary();
 		document.addEventListener("click", function(event){
 			var element = event.target.closest("[hmi-toggle]");
