@@ -18,6 +18,7 @@
 		"hmi-graph":       {label: "Graphs tag (live only)", type: "tag"},
 		"hmi-trend":       {label: "Historian fields (comma separated)", type: "trend"},
 		"hmi-hours":       {label: "Hours to show"},
+		"hmi-average":     {label: "Seconds to average over (empty = none)"},
 		"hmi-secs":        {label: "Seconds to show"},
 		"hmi-min":         {label: "Lowest value (empty = fit)"},
 		"hmi-max":         {label: "Highest value (empty = fit)"},
@@ -32,7 +33,7 @@
 	};
 
 	var KINDS = [
-		{name: "Historian graph", has: "hmi-trend", fields: ["hmi-trend", "hmi-hours", "hmi-min", "hmi-max", "hmi-pencolor"]},
+		{name: "Historian graph", has: "hmi-trend", fields: ["hmi-trend", "hmi-hours", "hmi-min", "hmi-max", "hmi-average", "hmi-pencolor"]},
 		{name: "Live graph", has: "hmi-graph", fields: ["hmi-graph", "hmi-secs", "hmi-min", "hmi-max", "hmi-pencolor"]},
 		{name: "Momentary button", has: "hmi-momentary", fields: ["hmi-momentary", "hmi-press", "hmi-release"]},
 		{name: "Toggle button", has: "hmi-toggle", fields: ["hmi-toggle", "hmi-press", "hmi-release"]},

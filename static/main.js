@@ -11,7 +11,7 @@
 //
 //   hmi-trend="Field"    On an iframe: show a historian graph of one or more (comma separated) of the
 //                        fields it records.  hmi-hours, hmi-min, hmi-max and hmi-pencolor (also comma
-//                        separated) set it up.  The historian's address comes from the closest
+//                        separated) set it up.  hmi-average smooths it over that many seconds.  The historian's address comes from the closest
 //                        hmi-historian="http://host:port", normally on the body.
 //
 //   hmi-format="%.1f"    sprintf format for hmi-read.
@@ -214,7 +214,7 @@ var hmi = (function(){
 			var query = new URLSearchParams();
 			split(element, "hmi-trend").forEach(function(field){ query.append("field", field); });
 			split(element, "hmi-pencolor").forEach(function(color){ query.append("color", color); });
-			["hours", "min", "max"].forEach(function(name){
+			["hours", "min", "max", "average"].forEach(function(name){
 				var value = element.getAttribute("hmi-" + name);
 				if (value) query.set(name, value);
 			});
