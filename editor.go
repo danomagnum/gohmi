@@ -114,8 +114,13 @@ func write_screen(file string, src string) error {
 	if err != nil {
 		return err
 	}
+	return replace_file(path, []byte(src))
+}
+
+// replace_file changes a whole file at once, so that nothing ever reads half of it.
+func replace_file(path string, data []byte) error {
 	// Follow links so that the real file gets replaced instead of the link.
-	path, err = filepath.EvalSymlinks(path)
+	path, err := filepath.EvalSymlinks(path)
 	if err != nil {
 		return err
 	}
@@ -128,7 +133,7 @@ func write_screen(file string, src string) error {
 		return err
 	}
 	defer os.Remove(tmp.Name()) // does nothing once it has been renamed
-	_, err = tmp.WriteString(src)
+	_, err = tmp.Write(data)
 	err = errors.Join(err, tmp.Chmod(info.Mode().Perm()), tmp.Close())
 	if err != nil {
 		return err

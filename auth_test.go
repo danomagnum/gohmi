@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/tls"
+	"errors"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -10,8 +11,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/danomagnum/admin"
 )
 
 type test_browser struct {
@@ -59,13 +58,13 @@ func (b *test_browser) expect(code int, location, method, path string, form url.
 }
 
 func auth_server(t *testing.T) string {
-	old_dir, old_edit, old_admin, old_delay := *configDir, *editEnabled, Admin, failed_login_delay
+	old_dir, old_edit, old_kinds, old_delay := *configDir, *editEnabled, driver_kinds, failed_login_delay
 	t.Cleanup(func() {
-		*configDir, *editEnabled, Admin, failed_login_delay = old_dir, old_edit, old_admin, old_delay
+		*configDir, *editEnabled, driver_kinds, failed_login_delay = old_dir, old_edit, old_kinds, old_delay
 		account = nil
 		clear(sessions)
 	})
-	*configDir, *editEnabled, Admin, failed_login_delay = t.TempDir(), true, admin.NewAdmin(), 0
+	*configDir, *editEnabled, failed_login_delay = t.TempDir(), true, 0
 	load_account()
 	server := httptest.NewTLSServer(web_routes())
 	t.Cleanup(server.Close)
@@ -83,21 +82,22 @@ func setup(user, password, again string) url.Values {
 func TestAdminNeedsLogin(t *testing.T) {
 	base := auth_server(t)
 	called := false
-	Admin.RegisterFunc("Test", func() { called = true })
+	driver_kinds = []*driver_kind{{"test", "Test", func() any { return &struct{ DriverName string }{} },
+		func(any) (Driver, error) { called = true; return nil, errors.New("just a test") }}}
+	driver := url.Values{"DriverName": {"x"}}
 
 	check := func(b *test_browser) {
 		t.Helper()
-		for _, path := range []string{"/admin/", "/admin/edit/PLC", "/admin/static/ace.js", "/edit/smoker"} {
+		for _, path := range []string{"/admin/", "/admin/edit/PLC", "/admin/new/test", "/admin/static/ace.js", "/edit/smoker"} {
 			b.expect(303, "/login?next="+url.QueryEscape(path), "GET", path, nil)
 		}
-		b.expect(303, "/login?next=%2Fadmin%2Fcall%2FTest", "GET", "/admin/call/Test", nil)
 		b.expect(401, "", "GET", "/editor/element", nil)
-		for _, path := range []string{"/admin/", "/admin/account", "/admin/edit/PLC", "/admin/call/Test", "/admin/delete/PLC", "/logout",
+		for _, path := range []string{"/admin/", "/admin/account", "/admin/edit/PLC", "/admin/new/test", "/logout",
 			"/edit/smoker", "/editor/change", "/editor/undo", "/editor/save", "/editor/discard"} {
-			b.expect(401, "", "POST", path, url.Values{})
+			b.expect(401, "", "POST", path, driver)
 		}
 		if called {
-			t.Error("a function ran without a login")
+			t.Error("a driver was made without a login")
 		}
 	}
 
@@ -113,15 +113,15 @@ func TestAdminNeedsLogin(t *testing.T) {
 	b.expect(403, "", "POST", "/setup", setup("dan", "long enough", "long enough"), "Origin", "http://elsewhere")
 	b.expect(303, "/admin/", "POST", "/setup", setup("dan", "long enough", "long enough"), "Origin", base)
 	b.expect(200, "", "GET", "/admin/", nil)
-	b.expect(403, "", "POST", "/admin/call/Test", url.Values{}, "Origin", "http://elsewhere")
-	b.expect(403, "", "POST", "/admin/call/Test", url.Values{}, "Origin", strings.Replace(base, "https:", "http:", 1))
-	b.expect(405, "", "GET", "/admin/call/Test", nil)
+	b.expect(403, "", "POST", "/admin/new/test", driver, "Origin", "http://elsewhere")
+	b.expect(403, "", "POST", "/admin/new/test", driver, "Origin", strings.Replace(base, "https:", "http:", 1))
+	b.expect(200, "", "GET", "/admin/new/test", nil)
 	if called {
-		t.Error("another site ran a function")
+		t.Error("another site made a driver")
 	}
-	b.expect(303, "/admin/", "POST", "/admin/call/Test", url.Values{}, "Origin", base)
+	b.expect(400, "", "POST", "/admin/new/test", driver, "Origin", base)
 	if !called {
-		t.Error("the function didn't run")
+		t.Error("no driver was made")
 	}
 	called = false
 	b.expect(303, "/view/home", "GET", "/", nil)

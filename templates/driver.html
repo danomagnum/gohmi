@@ -3,25 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{.Driver}}</title>
+<title>{{.Title}}</title>
 <link rel="stylesheet" href="/static/admin.css">
 </head>
 <body>
 
 <form method="post" action="/logout" class="logout"><button>Log out</button></form>
-<h1>{{.Driver}}</h1>
+<h1>{{.Title}}</h1>
 <p><a href="/admin/">Back to admin</a></p>
 {{if .Error}}<p class="error">{{.Error}}</p>{{end}}
 {{if .Message}}<p class="message">{{.Message}}</p>{{end}}
 {{if .Status}}<p>Status: {{.Status}}</p>{{end}}
 
 <h2>Settings</h2>
-<form method="post" action="/admin/edit/{{.Driver}}">
-{{range .Fields}}{{if eq .Type "checkbox"}}	<input type="hidden" name="{{.Name}}" value="false">
-	<label class="check"><input name="{{.Name}}" type="checkbox" value="true" {{if .Checked}}checked{{end}}> {{.Label}}</label>
+<form method="post" action="{{.Action}}">
+{{range .Fields}}{{if eq .Type "checkbox"}}	<label class="check"><input name="{{.Name}}" type="checkbox" value="true" {{if .Checked}}checked{{end}}> {{.Label}}</label>
 {{else}}	<label>{{.Label}} <input name="{{.Name}}" type="{{.Type}}" value="{{.Value}}" {{if eq .Type "number"}}min="1"{{end}} autocomplete="off" required></label>
-{{end}}{{end}}	<button>Apply</button>
+{{end}}{{end}}	<button>Save</button>
 </form>
-<p class="note">Changes last until gohmi is restarted. To keep them, change the driver's file in the config directory too.</p>
+{{if .UsedBy}}<p class="note">These pages use the name of this driver, so they need changing too if you rename it: {{.UsedBy}}</p>{{end}}
 </body>
 </html>

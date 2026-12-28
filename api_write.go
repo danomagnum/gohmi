@@ -30,7 +30,7 @@ func api_write(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	driver, ok := drivers[driver_name]
+	driver, ok := get_driver(driver_name)
 	if !ok {
 		w.WriteHeader(http.StatusNotFound)
 		_, err := w.Write([]byte(fmt.Sprintf("driver %s was not found", driver_name)))

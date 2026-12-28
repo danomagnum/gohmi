@@ -7,39 +7,40 @@ import (
 	"sync"
 	"time"
 
-	"github.com/danomagnum/admin"
 	"github.com/danomagnum/gologix"
 )
 
 type LogixDriver struct {
-	DriverName   string
-	m            sync.RWMutex
+	config       LogixConfig
+	m            sync.RWMutex // protects on_scan and status
 	client       *gologix.Client
 	on_scan      map[string]*readdata
 	close_signal context.CancelFunc
 	status       string
-	Rate         time.Duration
-	IP           string
-	Path         string
 }
 
-func NewLogixDriver(name, ip, path string, rate time.Duration) *LogixDriver {
-
-	drv := &LogixDriver{
-		IP:         ip,
-		DriverName: name,
-		on_scan:    make(map[string]*readdata),
-		client:     gologix.NewClient(ip),
-		status:     "Never Started",
-		Rate:       rate,
-		Path:       path,
+func NewLogixDriver(config LogixConfig) (*LogixDriver, error) {
+	if config.Rate <= 0 {
+		return nil, fmt.Errorf("bad update rate %v", config.Rate)
 	}
-	p, err := gologix.ParsePath(path)
+	path, err := gologix.ParsePath(config.Path)
 	if err != nil {
-		log.Panicf("bad path: %v", err)
+		return nil, fmt.Errorf("bad path %q: %w", config.Path, err)
 	}
-	drv.client.Controller.Path = p
-	return drv
+	drv := &LogixDriver{
+		config:  config,
+		on_scan: make(map[string]*readdata),
+		client:  gologix.NewClient(config.IP),
+		status:  "Never Started",
+	}
+	drv.client.Controller.Path = path
+	return drv, nil
+}
+
+// Config returns a copy of the settings.
+func (drv *LogixDriver) Config() any {
+	config := drv.config
+	return &config
 }
 
 type readdata struct {
@@ -54,7 +55,7 @@ const scanExpiry = time.Minute
 // staleAfter is how old a scanned value can get before Read reports an error instead of
 // returning it.  It allows for a few missed scans so a single slow read doesn't flag everything.
 func (drv *LogixDriver) staleAfter() time.Duration {
-	return max(3*drv.Rate, 5*time.Second)
+	return max(3*drv.config.Rate, 5*time.Second)
 }
 
 func (drv *LogixDriver) Read(key string) (any, error) {
@@ -102,7 +103,7 @@ func (drv *LogixDriver) Write(key string, value string) error {
 }
 
 func (drv *LogixDriver) Start() error {
-	drv.status = "starting"
+	drv.set_status("starting")
 	ctx, cancel := context.WithCancel(context.Background())
 	drv.close_signal = cancel
 	go drv.run(ctx)
@@ -110,32 +111,41 @@ func (drv *LogixDriver) Start() error {
 }
 
 func (drv *LogixDriver) Stop() error {
-	drv.status = "stopping"
+	drv.set_status("stopping")
 	drv.close_signal()
 	return nil
 }
 
 func (drv *LogixDriver) Status() string {
+	drv.m.RLock()
+	defer drv.m.RUnlock()
 	return drv.status
 }
 
+func (drv *LogixDriver) set_status(status string) {
+	drv.m.Lock()
+	defer drv.m.Unlock()
+	drv.status = status
+}
+
 func (drv *LogixDriver) Name() string {
-	return drv.DriverName
+	return drv.config.DriverName
 }
 
 func (drv *LogixDriver) run(ctx context.Context) {
 	drv.client.Connect()
 	if drv.client.Connected() {
-		drv.status = "running. connected."
+		drv.set_status("running. connected.")
 	} else {
-		drv.status = "running. no connection."
+		drv.set_status("running. no connection.")
 	}
 	defer func() {
 		drv.client.Disconnect()
-		drv.status = "stopped"
+		drv.set_status("stopped")
 	}()
 
-	t := time.NewTicker(drv.Rate)
+	t := time.NewTicker(drv.config.Rate)
+	defer t.Stop()
 
 	for {
 		select {
@@ -164,9 +174,12 @@ func (drv *LogixDriver) scan() {
 	drv.m.Lock()
 	defer drv.m.Unlock()
 	if err != nil {
-		log.Printf("error reading tags in driver %s: %v", drv.DriverName, err)
+		log.Printf("error reading tags in driver %s: %v", drv.config.DriverName, err)
 		drv.status = fmt.Sprintf("error: %v", err)
 		return
+	}
+	if len(tags) > 0 {
+		drv.status = "running. connected." // it might have been showing an error
 	}
 	now := time.Now()
 	for i := range tags {
@@ -190,29 +203,4 @@ func (drv *LogixDriver) activeTags() []string {
 		tags = append(tags, k)
 	}
 	return tags
-}
-
-func (drv *LogixDriver) Change(a *admin.Admin, new_data any) {
-	n, ok := new_data.(*LogixDriver)
-	if !ok {
-		log.Printf("shoudl have gotten a *LogixDriver???")
-		return
-	}
-	p, err := gologix.ParsePath(n.Path)
-	if err != nil {
-		log.Printf("settings for %s not changed, bad path %q: %v", drv.DriverName, n.Path, err)
-		return
-	}
-	drv.client.Disconnect()
-	drv.client.Controller.IpAddress = n.IP
-	drv.client.Controller.Path = p
-	drv.client.Connect()
-	drv.IP = n.IP
-	drv.Path = n.Path
-	drv.Rate = n.Rate
-	if drv.DriverName != n.DriverName {
-		a.UnRegisterStruct(drv.DriverName)
-		drv.DriverName = n.DriverName
-		a.RegisterStruct(drv.DriverName, drv)
-	}
 }

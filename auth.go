@@ -18,7 +18,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -234,17 +233,6 @@ func admin_only(next http.Handler) http.Handler {
 	}))
 }
 
-// post_only is for things that must not happen just from following a link.
-func post_only(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		if req.Method != http.MethodPost {
-			http.Error(w, "use the button on the admin page", http.StatusMethodNotAllowed)
-			return
-		}
-		next.ServeHTTP(w, req)
-	})
-}
-
 // local_path makes sure that a login can't be used to send someone to another site.
 func local_path(next string) string {
 	u, err := url.Parse(next)
@@ -266,7 +254,8 @@ func register_auth(mux *http.ServeMux) {
 	mux.Handle("POST /admin/pages", admin_only(http.HandlerFunc(add_page_submit)))
 	mux.Handle("GET /admin/edit/{name}", admin_only(http.HandlerFunc(driver_page)))
 	mux.Handle("POST /admin/edit/{name}", admin_only(http.HandlerFunc(driver_submit)))
-	mux.Handle("/admin/call/{name}", admin_only(post_only(http.HandlerFunc(admin_call))))
+	mux.Handle("GET /admin/new/{kind}", admin_only(http.HandlerFunc(new_driver_page)))
+	mux.Handle("POST /admin/new/{kind}", admin_only(http.HandlerFunc(new_driver_submit)))
 	mux.Handle("/admin/", admin_only(http.NotFoundHandler()))
 }
 
@@ -275,9 +264,12 @@ type auth_page struct {
 	User           string
 	Next           string
 	MinPassword    int
-	Drivers, Funcs []string
-	Driver, Status string
-	Fields         []driver_field
+	Drivers        []string
+	Problems       []string // with loading drivers
+	Kinds          []*driver_kind
+	Fields         []driver_field // the rest are for a driver's own page
+	Title, Action  string
+	Status, UsedBy string
 	Pages, Parts   []page_link
 	CanEdit        bool
 	HasMenu        bool
@@ -420,8 +412,7 @@ func show_admin_page(w http.ResponseWriter, status int, page auth_page) {
 	auth_mutex.Unlock()
 	page.CanEdit, page.HasMenu = *editEnabled, has_menu()
 	page.Pages, page.Parts = list_pages()
-	page.Drivers = slices.Sorted(maps.Keys(Admin.Structs))
-	page.Funcs = slices.Sorted(maps.Keys(Admin.Funcs))
+	page.Drivers, page.Problems, page.Kinds = driver_names(), driver_problems, driver_kinds
 	show_auth_page(w, "admin.html", status, page)
 }
 

@@ -10,8 +10,6 @@ import (
 	"net/http"
 	"strings"
 	"time"
-
-	"github.com/danomagnum/admin"
 )
 
 //go:embed static/*
@@ -21,8 +19,6 @@ var NOHTTPS = flag.Bool("nohttps", false, "Disable https server. The admin and e
 var NOHTTP = flag.Bool("nohttp", false, "Disable http server")
 var portflag = flag.Int("port", 8000, "Port to listen for http connections on")
 var sslportflag = flag.Int("sslport", 8001, "Port to listen for https connections on")
-
-var Admin *admin.Admin
 
 // web_routes sets up all the http targets and assigns them to functions.
 func web_routes() http.Handler {
@@ -48,10 +44,6 @@ func web_routes() http.Handler {
 
 func web_startup() {
 	load_account()
-
-	for _, d := range drivers {
-		Admin.RegisterStruct(d.Name(), d)
-	}
 
 	handler := web_routes()
 

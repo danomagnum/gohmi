@@ -24,7 +24,7 @@ func TestAdminNeedsHTTPS(t *testing.T) {
 	for _, path := range pages {
 		b.expect(303, "https://127.0.0.1:8001"+path, "GET", path, nil)
 	}
-	for _, path := range []string{"/setup", "/login", "/logout", "/admin/account", "/admin/edit/PLC", "/admin/call/Test", "/editor/change", "/editor/save"} {
+	for _, path := range []string{"/setup", "/login", "/logout", "/admin/account", "/admin/edit/PLC", "/admin/new/logix", "/editor/change", "/editor/save"} {
 		b.expect(403, "", "POST", path, setup("dan", "long enough", "long enough"))
 	}
 	if !needs_setup() {

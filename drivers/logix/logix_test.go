@@ -7,7 +7,11 @@ import (
 
 // 127.0.0.1 won't have a controller on it, so every real read fails right away.
 func offlineDriver() *LogixDriver {
-	return NewLogixDriver("test", "127.0.0.1", "1,0", time.Second)
+	drv, err := NewLogixDriver(LogixConfig{DriverName: "test", IP: "127.0.0.1", Path: "1,0", Rate: time.Second})
+	if err != nil {
+		panic(err)
+	}
+	return drv
 }
 
 func TestScanPurgesExpiredTags(t *testing.T) {
@@ -40,4 +44,28 @@ func TestReadReportsStaleValues(t *testing.T) {
 	if val, err := drv.Read("stale"); err == nil {
 		t.Errorf("stale tag should return an error, got %v", val)
 	}
+}
+
+func TestBadConfig(t *testing.T) {
+	good := LogixConfig{DriverName: "test", IP: "127.0.0.1", Path: "1,0", Rate: time.Second}
+	bad_path, no_rate := good, good
+	bad_path.Path, no_rate.Rate = "zz", 0
+	for _, config := range []LogixConfig{bad_path, no_rate} {
+		if _, err := NewLogixDriver(config); err == nil {
+			t.Errorf("%+v was accepted", config)
+		}
+	}
+}
+
+func TestStop(t *testing.T) {
+	drv := offlineDriver()
+	drv.Start()
+	drv.Stop()
+	for range 100 {
+		if drv.Status() == "stopped" {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Errorf("still %q", drv.Status())
 }

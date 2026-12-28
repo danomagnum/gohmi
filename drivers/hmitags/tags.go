@@ -1,21 +1,40 @@
 package hmitags
 
 import (
+	"maps"
 	"sync"
 )
 
 type TagStore struct {
-	DriverName string
-	m          sync.RWMutex
-	data       map[string]any
+	config TagConfig
+	m      sync.RWMutex
+	data   map[string]any
 }
 
-func NewTagStore(name string) *TagStore {
+func NewTagStore(config TagConfig) *TagStore {
+	ts := &TagStore{config: config, data: make(map[string]any)}
+	maps.Copy(ts.data, config.Tags)
+	return ts
+}
 
-	return &TagStore{
-		DriverName: name,
-		data:       make(map[string]any),
+// Config returns a copy of the settings.  Values written since the start aren't part of those.
+func (ts *TagStore) Config() any {
+	config := ts.config
+	config.Tags = maps.Clone(config.Tags)
+	return &config
+}
+
+// TakeOver keeps the current values when this replaces another tag store.
+func (ts *TagStore) TakeOver(old any) {
+	from, ok := old.(*TagStore)
+	if !ok {
+		return
 	}
+	from.m.RLock()
+	defer from.m.RUnlock()
+	ts.m.Lock()
+	defer ts.m.Unlock()
+	maps.Copy(ts.data, from.data)
 }
 
 func (ts *TagStore) Read(key string) (any, error) {
@@ -46,5 +65,5 @@ func (ts *TagStore) Status() string {
 	return "ok"
 }
 func (ts *TagStore) Name() string {
-	return ts.DriverName
+	return ts.config.DriverName
 }

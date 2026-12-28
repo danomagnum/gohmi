@@ -44,7 +44,8 @@
 <ul>
 {{range .Drivers}}	<li><a href="/admin/edit/{{.}}">{{.}}</a></li>
 {{end}}</ul>
-{{range .Funcs}}<form method="post" action="/admin/call/{{.}}" class="inline"><button>{{.}}</button></form>
+{{range .Problems}}<p class="error">Not loaded: {{.}}</p>
+{{end}}{{range .Kinds}}<form action="/admin/new/{{.Dir}}" class="inline"><button>New {{.Title}} driver</button></form>
 {{end}}
 
 <h2>Login</h2>
