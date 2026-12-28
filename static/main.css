@@ -36,7 +36,7 @@ iframe[hmi-trend] {
 .warn {
 	background: #EE0 !important;
 }
-.fail {
+.fail, .ng {
 	background: #F55 !important;
 	color: #fff !important;
 }
