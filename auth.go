@@ -264,8 +264,10 @@ func register_auth(mux *http.ServeMux) {
 	mux.Handle("GET /admin/{$}", admin_only(http.HandlerFunc(admin_page)))
 	mux.Handle("POST /admin/account", admin_only(http.HandlerFunc(account_submit)))
 	mux.Handle("POST /admin/pages", admin_only(http.HandlerFunc(add_page_submit)))
-	mux.Handle("/admin/call/", admin_only(post_only(Admin)))
-	mux.Handle("/admin/", admin_only(Admin))
+	mux.Handle("GET /admin/edit/{name}", admin_only(http.HandlerFunc(driver_page)))
+	mux.Handle("POST /admin/edit/{name}", admin_only(http.HandlerFunc(driver_submit)))
+	mux.Handle("/admin/call/{name}", admin_only(post_only(http.HandlerFunc(admin_call))))
+	mux.Handle("/admin/", admin_only(http.NotFoundHandler()))
 }
 
 type auth_page struct {
@@ -274,6 +276,8 @@ type auth_page struct {
 	Next           string
 	MinPassword    int
 	Drivers, Funcs []string
+	Driver, Status string
+	Fields         []driver_field
 	Pages, Parts   []page_link
 	CanEdit        bool
 	HasMenu        bool

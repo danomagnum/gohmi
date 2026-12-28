@@ -198,12 +198,13 @@ func (drv *LogixDriver) Change(a *admin.Admin, new_data any) {
 		log.Printf("shoudl have gotten a *LogixDriver???")
 		return
 	}
-	drv.client.Disconnect()
-	drv.client.Controller.IpAddress = n.IP
 	p, err := gologix.ParsePath(n.Path)
 	if err != nil {
-		log.Panicf("bad path: %v", err)
+		log.Printf("settings for %s not changed, bad path %q: %v", drv.DriverName, n.Path, err)
+		return
 	}
+	drv.client.Disconnect()
+	drv.client.Controller.IpAddress = n.IP
 	drv.client.Controller.Path = p
 	drv.client.Connect()
 	drv.IP = n.IP

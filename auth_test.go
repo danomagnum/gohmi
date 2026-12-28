@@ -119,7 +119,7 @@ func TestAdminNeedsLogin(t *testing.T) {
 	if called {
 		t.Error("another site ran a function")
 	}
-	b.expect(200, "", "POST", "/admin/call/Test", url.Values{}, "Origin", base)
+	b.expect(303, "/admin/", "POST", "/admin/call/Test", url.Values{}, "Origin", base)
 	if !called {
 		t.Error("the function didn't run")
 	}
