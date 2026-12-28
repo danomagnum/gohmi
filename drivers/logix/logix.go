@@ -43,32 +43,42 @@ func NewLogixDriver(name, ip, path string, rate time.Duration) *LogixDriver {
 }
 
 type readdata struct {
-	lastreq time.Time
-	value   any
+	lastreq  time.Time // last time a client asked for this tag
+	lastread time.Time // last time the value was successfully read from the controller
+	value    any
+}
+
+// tags nobody has asked for in this long are dropped from the scan list.
+const scanExpiry = time.Minute
+
+// staleAfter is how old a scanned value can get before Read reports an error instead of
+// returning it.  It allows for a few missed scans so a single slow read doesn't flag everything.
+func (drv *LogixDriver) staleAfter() time.Duration {
+	return max(3*drv.Rate, 5*time.Second)
 }
 
 func (drv *LogixDriver) Read(key string) (any, error) {
-	drv.m.RLock()
-	dat, ok := drv.on_scan[key]
-	drv.m.RUnlock()
-
-	if !ok {
-		// new tag we need to read the value and add then to the scan list.
-
-		dat = &readdata{}
-		val, err := drv.client.Read_single(key, gologix.CIPTypeUnknown, 1)
-		if err != nil {
-			return nil, err
-		}
-		dat.value = val
+	drv.m.Lock()
+	if dat, ok := drv.on_scan[key]; ok {
+		defer drv.m.Unlock()
 		dat.lastreq = time.Now()
-		drv.m.Lock()
-		drv.on_scan[key] = dat
-		drv.m.Unlock()
+		if age := time.Since(dat.lastread); age > drv.staleAfter() {
+			return nil, fmt.Errorf("value for %s is stale: last read %v ago", key, age.Round(time.Second))
+		}
 		return dat.value, nil
 	}
-	dat.lastreq = time.Now()
-	return dat.value, nil
+	drv.m.Unlock()
+
+	// new tag we need to read the value and add then to the scan list.
+	val, err := drv.client.Read_single(key, gologix.CIPTypeUnknown, 1)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	drv.m.Lock()
+	drv.on_scan[key] = &readdata{value: val, lastreq: now, lastread: now}
+	drv.m.Unlock()
+	return val, nil
 }
 
 func (drv *LogixDriver) Write(key string, value string) error {
@@ -130,38 +140,56 @@ func (drv *LogixDriver) run(ctx context.Context) {
 	for {
 		select {
 		case <-t.C:
-			// update all on-scan tags and purge old ones
-			drv.m.Lock()
-			tags := make([]string, 0, len(drv.on_scan))
-			types := make([]gologix.CIPType, 0, len(drv.on_scan))
-			elements := make([]int, 0, len(drv.on_scan))
-			for k := range drv.on_scan {
-				if time.Since(drv.on_scan[k].lastreq) > time.Minute {
-					delete(drv.on_scan, k)
-					drv.m.Unlock()
-					continue
-				}
-				tags = append(tags, k)
-				types = append(types, gologix.CIPTypeUnknown)
-				elements = append(elements, 1)
-			}
-			vals, err := drv.client.ReadList(tags, types, elements)
-			if err != nil {
-				log.Printf("error reading tags in driver %s: %v", drv.DriverName, err)
-				drv.status = fmt.Sprintf("error: %v", err)
-				drv.m.Unlock()
-				continue
-			}
-			for i := range tags {
-				drv.on_scan[tags[i]].value = vals[i]
-			}
-
-			drv.m.Unlock()
+			drv.scan()
 		case <-ctx.Done():
 			return
 
 		}
 	}
+}
+
+// scan updates all on-scan tags and purges ones that are no longer being requested.
+func (drv *LogixDriver) scan() {
+	tags := drv.activeTags()
+	types := make([]gologix.CIPType, len(tags))
+	elements := make([]int, len(tags))
+	for i := range tags {
+		types[i] = gologix.CIPTypeUnknown
+		elements[i] = 1
+	}
+
+	// The lock is not held here so a slow or dead controller can't block Read.
+	vals, err := drv.client.ReadList(tags, types, elements)
+
+	drv.m.Lock()
+	defer drv.m.Unlock()
+	if err != nil {
+		log.Printf("error reading tags in driver %s: %v", drv.DriverName, err)
+		drv.status = fmt.Sprintf("error: %v", err)
+		return
+	}
+	now := time.Now()
+	for i := range tags {
+		if dat, ok := drv.on_scan[tags[i]]; ok {
+			dat.value = vals[i]
+			dat.lastread = now
+		}
+	}
+}
+
+// activeTags drops expired tags from the scan list and returns the names of the rest.
+func (drv *LogixDriver) activeTags() []string {
+	drv.m.Lock()
+	defer drv.m.Unlock()
+	tags := make([]string, 0, len(drv.on_scan))
+	for k, dat := range drv.on_scan {
+		if time.Since(dat.lastreq) > scanExpiry {
+			delete(drv.on_scan, k)
+			continue
+		}
+		tags = append(tags, k)
+	}
+	return tags
 }
 
 func (drv *LogixDriver) Change(a *admin.Admin, new_data any) {

@@ -79,6 +79,10 @@ func api_read_multi(w http.ResponseWriter, req *http.Request) {
 	results := make(map[string]any)
 
 	for i := range paths {
+		if req.Context().Err() != nil {
+			// client gave up. Don't keep working through a list of slow reads.
+			return
+		}
 		driver_name, tag_name, ok := strings.Cut(paths[i], "/")
 		if !ok {
 			results[paths[i]] = nil
