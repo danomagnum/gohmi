@@ -4,11 +4,11 @@
 		Inside
 	</div>
 	<span style="font-size:128pt">
-		<div class="autoload_value" style="display:inline"  data-target="GaragePLC/Program:RpiTempHum1.Temperature" data-format="%.0f F"></div>
+		<div style="display:inline"  hmi-read="GaragePLC/Program:RpiTempHum1.Temperature" hmi-format="%.0f F"></div>
 	</span>
 
 	<span style="font-size:128pt">
-		<div class="autoload_value" style="display:inline"  data-target="GaragePLC/Program:RpiTempHum1.Humidity" data-format="%.0f F"></div>
+		<div style="display:inline"  hmi-read="GaragePLC/Program:RpiTempHum1.Humidity" hmi-format="%.0f F"></div>
 	</span>
 </div>
 
@@ -18,11 +18,11 @@
 	</div>
 
 	<span style="font-size:128pt">
-	<div class="autoload_value" style="display:inline"  data-target="GaragePLC/Program:Shed.Temp2" data-format="%.0f F"></div>
+	<div style="display:inline"  hmi-read="GaragePLC/Program:Shed.Temp2" hmi-format="%.0f F"></div>
 	</span>
 
 	<span style="font-size:128pt">
-	<div class="autoload_value" style="display:inline"  data-target="GaragePLC/Program:Shed.RH2" data-format="%.0f %%"></div>
+	<div style="display:inline"  hmi-read="GaragePLC/Program:Shed.RH2" hmi-format="%.0f %%"></div>
 	</span>
 </div>
 
@@ -32,12 +32,12 @@
 	</div>
 
 	<span style="font-size:128pt">
-	<div class="autoload_value" style="display:inline"  data-target="GaragePLC/Program:garage.Temp" data-format="%.0f F"></div>
+	<div style="display:inline"  hmi-read="GaragePLC/Program:garage.Temp" hmi-format="%.0f F"></div>
 	</span>
 
 	<span style="font-size:128pt">
-	<div class="autoload_value" style="display:inline"  data-target="GaragePLC/Program:garage.Pressure_InHG" data-format="%.2f inHg"></div>
-	<select class="autoload_value multistate_indicator" data-target="GaragePLC/Program:garage.HMI_Pressure_Status" value="0" style="font-size:48">
+	<div style="display:inline"  hmi-read="GaragePLC/Program:garage.Pressure_InHG" hmi-format="%.2f inHg"></div>
+	<select hmi-read="GaragePLC/Program:garage.HMI_Pressure_Status" style="font-size:48">
 		<option value="0"></option>
 		<option value="1" class="warn">&#x2191;</option>
 		<option value="2" class="warn">&#x2193;</option>

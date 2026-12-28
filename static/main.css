@@ -1,10 +1,27 @@
-.multistate_indicator {
+select[hmi-read]:not([hmi-write]) {
 	background: none;
 	-moz-appearance: none;
 	-webkit-appearance: none;
 	appearance: none;
 	color: #000;
 	border: 1px solid #EEE;
+}
+
+/* No good value for the tag: bad tag name, PLC offline, or server not responding */
+.hmi-stale, select.hmi-stale[hmi-read] {
+	opacity: 0.4;
+	outline: 2px dashed #888;
+}
+
+/* The last write from this element failed */
+.hmi-error {
+	outline: 3px solid #F55;
+}
+
+[hmi-momentary] {
+	touch-action: none;
+	user-select: none;
+	-webkit-user-select: none;
 }
 
 .ok {

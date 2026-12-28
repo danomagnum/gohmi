@@ -1,247 +1,312 @@
-var DEBUG = 0;
-var DEBUG_NOREFRESH = 0;
+// HMI runtime.  Elements are bound to PLC tags with hmi-* attributes:
+//
+//   hmi-read="tag"       Show the tag's value.  Inputs and selects get their value set, everything
+//                        else gets its text set (or data-value if it has that attribute).
+//                        A select picks the matching option and takes on that option's class.
+//                        A select without hmi-write is a read-only indicator.
+//   hmi-write="tag"      Write the tag when Enter is pressed (input) or an option is picked (select).
+//   hmi-momentary="tag"  Write hmi-press (default 1) while held and hmi-release (default 0) after.
+//   hmi-toggle="tag"     Read the tag, and on click write whichever of press/release it isn't.
+//   hmi-graph="tag"      Read the tag, but leave the display to whatever listens for hmi:update.
+//
+//   hmi-format="%.1f"    sprintf format for hmi-read.
+//   hmi-prefix="PLC/Program:Main."
+//                        Put in front of the tags on this element and everything inside of it.
+//                        Tags containing a "/" are already complete and don't get the prefix.
+//
+// After each read an "hmi:update" event is fired with detail = {tag, value, text}.
+// Classes set at runtime: hmi-stale (no good value for the tag) and hmi-error (last write failed).
+var hmi = (function(){
+	"use strict";
 
+	var POLL_MS = 500;
+	var TIMEOUT_MS = 5000;
+	var RETRY_MAX_MS = 5000;
+	var READ_ATTRS = ["hmi-read", "hmi-toggle", "hmi-graph"];
+	var READ_SELECTOR = "[hmi-read],[hmi-toggle],[hmi-graph]";
 
-function update_element_bulk(element, response){
-	// This function is like the other update element function but
-	// the response here will have the driver/ at the beginning of the tag path.
-	// The goal is to have less requests to the base server by combining them.
-	var tagpath = element.getAttribute("data-target");
+	function sleep(ms){
+		return new Promise(function(resolve){ setTimeout(resolve, ms); });
+	}
 
-	var tagname = tagpath;
-	var newdata =  response[tagname];
+	// Get the full tag path from one of an element's attributes, or null if there isn't one.
+	function tag_of(element, attr){
+		var tag = element.getAttribute(attr);
+		if (!tag) return null;
+		if (tag.includes("/")) return tag;
+		var parent = element.closest("[hmi-prefix]");
+		return parent ? parent.getAttribute("hmi-prefix") + tag : tag;
+	}
 
-	if (newdata == undefined){
-		return;
-	};
+	function read_tag_of(element){
+		for (var attr of READ_ATTRS){
+			if (element.hasAttribute(attr)) return tag_of(element, attr);
+		}
+		return null;
+	}
 
-	if (element.hasAttribute("data-format")){
-		let format = element.getAttribute("data-format");
+	async function post(path, options){
+		var abort = new AbortController();
+		var timer = setTimeout(function(){ abort.abort(); }, TIMEOUT_MS);
 		try{
-			newdata = sprintf(format, response[tagpath]);
+			var response = await fetch(path, Object.assign({method: "POST", signal: abort.signal}, options));
+			var text = await response.text();
+			if (!response.ok) throw new Error(path + ": " + response.status + " " + text);
+			return text;
+		} finally {
+			clearTimeout(timer);
+		}
+	}
+
+	// ---- writing ----
+
+	// Resolves to true if the write worked.
+	async function write(tag, value, options){
+		var path = "/write/" + tag.split("/").map(encodeURIComponent).join("/");
+		try{
+			await post(path, Object.assign({body: new URLSearchParams({value: value})}, options));
+			return true;
 		} catch (error) {
-  			console.error(error);
+			console.error(error);
+			return false;
 		}
 	}
 
-	if (element.hasAttribute("value")){
-		if (document.activeElement == element) return;
-		element.value = newdata;
-	}else if(element.hasAttribute("data-value")){
-		element.setAttribute("data-value", newdata);
-	}else{
-		element.innerHTML = newdata;
-	}
-	if (element.classList.contains("multistate_indicator")){
-		update_indicator(element);
-	}
-		
-
-	if (element.hasAttribute("onchange")){
-		element.onchange();
+	async function write_from(element, tag, value){
+		var ok = await write(tag, value);
+		element.classList.toggle("hmi-error", !ok);
+		return ok;
 	}
 
-};
+	// Write an input or select's current value to its hmi-write tag.
+	function submit(element){
+		var tag = tag_of(element, "hmi-write");
+		return tag ? write_from(element, tag, element.value) : Promise.resolve(false);
+	}
 
-function refresh_all_data(response){
-	var elements = document.getElementsByClassName("autoload_value");
+	function press_value(element){ return element.getAttribute("hmi-press") || "1"; }
+	function release_value(element){ return element.getAttribute("hmi-release") || "0"; }
 
-	[].forEach.call(elements, function(element) {
-		update_element_bulk(element, response);
-	});
-};
+	// ---- momentary buttons ----
+	//
+	// The important thing here is that a press is always followed by a release.  The release waits for
+	// the press to finish so they can't arrive out of order, and is retried until it works.
 
+	var held = new Map(); // element -> {pointer, tag, sent}
+	var releasing = new Map(); // element -> the release still being sent
 
+	function momentary_press(element, pointer){
+		if (held.has(element)) return;
+		var tag = tag_of(element, "hmi-momentary");
+		if (!tag) return;
+		// A previous release that hasn't gone through yet has to finish first.  Ignoring the press
+		// is better than having it act at some later time when comms come back.
+		if (releasing.has(element)) return;
+		held.set(element, {pointer: pointer, tag: tag, sent: write_from(element, tag, press_value(element))});
+	}
 
-function get_all_datapoints(){
-	var elements = document.getElementsByClassName("autoload_value");
-	paths = [];
-	[].forEach.call(elements, function(element){
-		path = element.getAttribute("data-target");
-		if (path !== null){
-			paths.push(path);
-		};
-	});
-	//for (element in elements){
-		//e = elements[element];
-		//paths.push(elements[element].getAttribute("data-target"));
-	//}
-
-	var xmlhttp = new XMLHttpRequest();
-	xmlhttp.onreadystatechange=function() {
-		if (this.readyState == 4 && this.status == 200) {
-			var response = JSON.parse(this.responseText);
-			refresh_all_data(response);
+	async function momentary_release(element){
+		var press = held.get(element);
+		if (!press) return;
+		held.delete(element);
+		releasing.set(element, press);
+		var pressed = await press.sent;
+		var delay = 250;
+		while (!await write_from(element, press.tag, release_value(element))){
+			await sleep(delay);
+			delay = Math.min(delay * 2, RETRY_MAX_MS);
 		}
-	};
-
-	xmlhttp.overrideMimeType("application/json");
-	if (paths.length > 0){
-		var path =  "/read_multi/"
-		xmlhttp.open("POST", path);
-		xmlhttp.setRequestHeader("Content-Type", "application/json;charset=UTF-8");
-		xmlhttp.send(JSON.stringify(paths));
-	}
-};
-
-
-function update_indicator(element){
-	var sel = element.selectedIndex;
-	if (sel == -1){
-		//Something went wrong with the index
-		return
-	}
-	var newclass = element.options[element.selectedIndex].className;
-
-	//element.className = "multistate_indicator";
-	element.className = element.getAttribute("data-baseclass");
-
-	if (newclass){
-		element.classList.add(newclass);
-	};
-}
-
-
-function shiftContext(ctx, w, h, dx, dy) {
-	var clamp = function(high, value) { return Math.max(0, Math.min(high, value)); };
-	var imageData = ctx.getImageData(clamp(w, -dx), clamp(h, -dy), clamp(w, w-dx), clamp(h, h-dy));
-	ctx.clearRect(0, 0, w, h);
-	ctx.putImageData(imageData, 0, 0);
-}
-
-
-
-
-
-function setup_indicators(){
-	var elements = document.getElementsByClassName("multistate_indicator");
-	[].forEach.call(elements, function(element) {
-		/* logic here */
-		element.setAttribute("onchange", "update_indicator(this)");
-		element.setAttribute("data-baseclass", element.className);
-		update_indicator(element);
-
-		if (!DEBUG){
-			element.setAttribute('disabled', 1);
-		};
-	});
-
-};
-
-function pb_momentary_press(element){
-	var xmlhttp = new XMLHttpRequest();
-	target = element.getAttribute("data-target");
-
-	var path =  "/write/" + target
-	var params = 'value=' + element.getAttribute("data-press");
-	xmlhttp.open("POST", path, true);
-	xmlhttp.setRequestHeader('content-type', 'application/x-www-form-urlencoded;charset=UTF-8');
-	xmlhttp.send(params);
-}
-
-function pb_momentary_release(element){
-	var xmlhttp = new XMLHttpRequest();
-	target = element.getAttribute("data-target");
-	var path =  "/write/" + target
-	var params = 'value=' + element.getAttribute("data-release");
-	xmlhttp.open("POST", path, true);
-	xmlhttp.setRequestHeader('content-type', 'application/x-www-form-urlencoded;charset=UTF-8');
-	xmlhttp.send(params);
-}
-
-function pb_toggle(element){
-	target = element.getAttribute("data-target");
-	if (element.value == element.getAttribute("data-press")){
-		element.value = element.getAttribute("data-release");
-	}else{
-		element.value = element.getAttribute("data-press");
+		releasing.delete(element);
+		// The release working doesn't mean the press did.
+		if (!pressed) element.classList.add("hmi-error");
 	}
 
-	var xmlhttp = new XMLHttpRequest();
-	var path = "/write/" + target
-	var params = 'value=' + element.value;
-	xmlhttp.open("POST", path, true);
-	xmlhttp.setRequestHeader('content-type', 'application/x-www-form-urlencoded;charset=UTF-8');
-	xmlhttp.send(params);
-}
+	function release_all(){
+		Array.from(held.keys()).forEach(momentary_release);
+	}
 
-function input_submit(element){
-	target = element.getAttribute("data-target");
-	
-
-	var xmlhttp = new XMLHttpRequest();
-	var path = "/write/" + target
-	var params = 'value=' + element.value;
-	xmlhttp.open("POST", path, true);
-	xmlhttp.setRequestHeader('content-type', 'application/x-www-form-urlencoded;charset=UTF-8');
-	xmlhttp.send(params);
-};
-
-function setup_inputs(){
-	var elements = document.getElementsByTagName("input");
-	[].forEach.call(elements, function(element) {
-		/* logic here */
-		/*element.setAttribute("onchange", "input_submit(this)");*/
-		element.addEventListener("keyup", event=>{
-			if (event.key !== "Enter") return;
-			input_submit(element);
+	function setup_momentary(){
+		document.addEventListener("pointerdown", function(event){
+			var element = event.target.closest("[hmi-momentary]");
+			if (!element || element.disabled || event.button !== 0) return;
+			// Capturing means we get the pointerup even if the pointer has moved off of the button.
+			try{ element.setPointerCapture(event.pointerId); } catch (error) { console.error(error); }
+			momentary_press(element, event.pointerId);
 		});
-	});
-};
+		["pointerup", "pointercancel", "lostpointercapture"].forEach(function(name){
+			document.addEventListener(name, function(event){
+				held.forEach(function(press, element){
+					if (press.pointer === event.pointerId) momentary_release(element);
+				});
+			});
+		});
+		// A long press on a touch screen would otherwise open a menu and cancel the press.
+		document.addEventListener("contextmenu", function(event){
+			if (event.target.closest("[hmi-momentary]")) event.preventDefault();
+		});
+		window.addEventListener("blur", release_all);
+		document.addEventListener("visibilitychange", function(){
+			if (document.hidden) release_all();
+		});
+		window.addEventListener("pagehide", function(){
+			// The page is going away so there is no waiting or retrying.  keepalive lets the
+			// request outlive the page.
+			new Map([...held, ...releasing]).forEach(function(press, element){
+				write(press.tag, release_value(element), {keepalive: true});
+			});
+			release_all();
+		});
+	}
 
+	// ---- toggle buttons ----
 
+	// PLC bools come back as true/false but get written as 1/0.
+	function normalize(value){
+		var text = String(value).toLowerCase();
+		return text === "true" ? "1" : text === "false" ? "0" : text;
+	}
 
-
-function setup_buttons(){
-	var elements = document.getElementsByClassName("pb_momentary");
-	[].forEach.call(elements, function(element) {
-		/* logic here */
-		if (! element.hasAttribute("data-press")){
-			element.setAttribute("data-press", "1");
+	async function toggle(element){
+		// With no good value there's no way to know which way to toggle.
+		if (element._hmi_value === undefined || element._hmi_writing) return;
+		var is_on = normalize(element._hmi_value) === normalize(press_value(element));
+		var next = is_on ? release_value(element) : press_value(element);
+		element._hmi_writing = true;
+		if (await write_from(element, tag_of(element, "hmi-toggle"), next)){
+			// The server only scans the PLC periodically, so the next few reads can still have the
+			// old value.  Go with what was written until the reads catch up.
+			element._hmi_expect = {value: next, until: Date.now() + 3000};
+			set_toggle(element, next);
 		}
-		if (! element.hasAttribute("data-release")){
-			element.setAttribute("data-release", "0");
+		element._hmi_writing = false;
+	}
+
+	function set_toggle(element, value){
+		var expect = element._hmi_expect;
+		if (expect){
+			if (normalize(value) !== normalize(expect.value) && Date.now() < expect.until) return;
+			if (value !== expect.value) element._hmi_expect = null;
 		}
+		element._hmi_value = value;
+		element.setAttribute("aria-pressed", normalize(value) === normalize(press_value(element)));
+	}
 
-		element.setAttribute("onmousedown", "pb_momentary_press(this)");
-		element.setAttribute("onmouseup", "pb_momentary_release(this)");
-	});
+	// ---- reading ----
 
-	var elements = document.getElementsByClassName("pb_toggle");
-	[].forEach.call(elements, function(element) {
-		/* logic here */
-		if (! element.hasAttribute("data-press")){
-			element.setAttribute("data-press", "1");
+	function set_stale(element){
+		element.classList.add("hmi-stale");
+		element._hmi_value = undefined;
+	}
+
+	function set_select(element, text){
+		element.value = text;
+		if (element._hmi_class) element.classList.remove(...element._hmi_class);
+		// If nothing matches the value the select goes blank, with no class.
+		var option = element.options[element.selectedIndex];
+		element._hmi_class = option ? Array.from(option.classList) : [];
+		element.classList.add(...element._hmi_class);
+	}
+
+	function format(element, value){
+		if (element.hasAttribute("hmi-format")){
+			try{
+				return sprintf(element.getAttribute("hmi-format"), value);
+			} catch (error) {
+				console.error(error);
+			}
 		}
-		if (! element.hasAttribute("data-release")){
-			element.setAttribute("data-release", "0");
+		return String(value);
+	}
+
+	function update_element(element, tag, value){
+		if (value === undefined || value === null){
+			set_stale(element);
+			return;
 		}
-		if (! element.hasAttribute("value")){
-			element.value = 0;
+		element.classList.remove("hmi-stale");
+
+		var text = format(element, value);
+		if (element.hasAttribute("hmi-toggle")){
+			set_toggle(element, value);
 		}
+		if (element.hasAttribute("hmi-read")){
+			if (element.matches("input,select,textarea")){
+				// Don't overwrite something that is being edited.
+				if (document.activeElement !== element){
+					if (element.matches("select")) set_select(element, text);
+					else element.value = text;
+				}
+			}else if (element.hasAttribute("data-value")){
+				element.setAttribute("data-value", text);
+			}else{
+				element.textContent = text;
+			}
+		}
+		element.dispatchEvent(new CustomEvent("hmi:update", {
+			bubbles: true,
+			detail: {tag: tag, value: value, text: text}
+		}));
+	}
 
-		element.setAttribute("onclick", "pb_toggle(this)");
+	async function refresh(){
+		var bound = [];
+		document.querySelectorAll(READ_SELECTOR).forEach(function(element){
+			var tag = read_tag_of(element);
+			if (tag) bound.push({element: element, tag: tag});
+		});
+		if (bound.length === 0) return;
 
-	});
+		var tags = Array.from(new Set(bound.map(function(b){ return b.tag; })));
+		var values = {};
+		try{
+			values = JSON.parse(await post("/read_multi/", {
+				headers: {"Content-Type": "application/json;charset=UTF-8"},
+				body: JSON.stringify(tags)
+			}));
+		} catch (error) {
+			// values is still empty, so everything gets marked stale.
+			console.error(error);
+		}
+		bound.forEach(function(b){
+			try{
+				update_element(b.element, b.tag, values[b.tag]);
+			} catch (error) {
+				console.error(error);
+			}
+		});
+	}
 
-};
+	async function poll(){
+		while (true){
+			await refresh();
+			await sleep(POLL_MS);
+		}
+	}
 
+	function start(){
+		// Nothing is known until the first read comes back.
+		document.querySelectorAll(READ_SELECTOR).forEach(set_stale);
+		document.querySelectorAll("select[hmi-read]:not([hmi-write])").forEach(function(element){
+			element.disabled = true;
+		});
 
-function update_all(){
-	get_all_datapoints()
-}
+		setup_momentary();
+		document.addEventListener("click", function(event){
+			var element = event.target.closest("[hmi-toggle]");
+			if (element) toggle(element);
+		});
+		document.addEventListener("keyup", function(event){
+			if (event.key === "Enter" && event.target.matches("input[hmi-write]")) submit(event.target);
+		});
+		document.addEventListener("change", function(event){
+			if (event.target.matches("select[hmi-write]")) submit(event.target);
+		});
+		poll();
+	}
+
+	return {start: start, write: write, submit: submit, tag_of: tag_of};
+})();
 
 function startup(){
-	setup_indicators();
-	setup_buttons();
-	setup_inputs();
-	//refresh_data();
-	if (! DEBUG_NOREFRESH){
-		setInterval(update_all, 500);
-	}
-}
-
-
-function round(item, digits){
-	item.innerText = item.innerText.slice(0,digits)
+	hmi.start();
 }

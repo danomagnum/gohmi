@@ -1,30 +1,28 @@
 {% include 'nav.html'%}
 {% include 'analog_widgets.html'%}
-<div class="sidebyside">
+<div class="sidebyside" hmi-prefix="GaragePLC/Program:Shed.">
 <div class="flexvert card" style="width: 20%;">
 	<div class="sectionheader">
 		Shed
 	</div>
 	<span>RH %</span>
-	<canvas class="autoload_value graph" 
-		data-target="GaragePLC/Program:Shed.RH1" 
-		data-pencolor="#FF0000"
-		data-min="0" 
-		data-max="100" 
+	<canvas hmi-graph="RH1" 
+		hmi-pencolor="#FF0000"
+		hmi-min="0" 
+		hmi-max="100" 
 		width=200 
 		height=200>
 	</canvas>
-	<div class="autoload_value" data-target="GaragePLC/Program:Shed.RH1"></div>
+	<div hmi-read="RH1"></div>
 
 	<span>Temp</span>
-	<canvas class="autoload_value graph" 
-	data-target="GaragePLC/Program:Shed.Temp1" 
-	data-pencolor="#FF0000" 
-	data-min="-40" 
-	data-max="120"
+	<canvas hmi-graph="Temp1" 
+	hmi-pencolor="#FF0000" 
+	hmi-min="-40" 
+	hmi-max="120"
 	width=200 
 	height=200></canvas>
-	<div class="autoload_value" data-target="GaragePLC/Program:Shed.Temp1"></div>
+	<div hmi-read="Temp1"></div>
 </div>
 
 
@@ -33,26 +31,24 @@
 		Outside
 	</div>
 	<span>RH %</span>
-	<canvas class="autoload_value graph" 
-		data-target="GaragePLC/Program:Shed.RH2" 
-		data-pencolor="#FF0000" 
-		data-min="0" 
-		data-max="100" 
+	<canvas hmi-graph="RH2" 
+		hmi-pencolor="#FF0000" 
+		hmi-min="0" 
+		hmi-max="100" 
 		width=200 
 		height=200>
 	</canvas>
-	<div class="autoload_value" data-target="GaragePLC/Program:Shed.RH2"></div>
+	<div hmi-read="RH2"></div>
 
 	<span>Temp</span>
-	<canvas class="autoload_value graph" 
-		data-target="GaragePLC/Program:Shed.Temp2" 
-		data-pencolor="#FF0000" 
-		data-min="-40" 
-		data-max="120"
+	<canvas hmi-graph="Temp2" 
+		hmi-pencolor="#FF0000" 
+		hmi-min="-40" 
+		hmi-max="120"
 		width=200 
 		height=200>
 	</canvas>
-	<div class="autoload_value" data-target="GaragePLC/Program:Shed.Temp2"></div>
+	<div hmi-read="Temp2"></div>
 </div>
 
 <div class="flexvert card" style="width: 20%;">
@@ -60,7 +56,7 @@
 		Fan
 	</div>
 	<span>Fan Controller State:</span>
-	<select class="autoload_value multistate_indicator" data-target="GaragePLC/Program:Shed.fan_state" value="0">
+	<select hmi-read="fan_state">
 		<option value="0">Standby</option>
 		<option value="10" class="ok">Running</option>
 		<option value="20" class="warn">Restart Delay</option>
@@ -69,14 +65,14 @@
 
 
 	<span>Fan Status:</span>
-	<select class="autoload_value multistate_indicator" data-target="GaragePLC/Program:Shed.do_fan_run" value="false">
+	<select hmi-read="do_fan_run">
 		<option value="false">Fan Off</option>
 		<option value="true" class="ok">Fan Running</option>
 	</select>
 
 
-	<button class="pb_momentary" data-target="GaragePLC/Program:Shed.hmi_start" >Start</button>
-	<button class="pb_momentary" data-target="GaragePLC/Program:Shed.hmi_stop" >Stop</button>
+	<button hmi-momentary="hmi_start" >Start</button>
+	<button hmi-momentary="hmi_stop" >Stop</button>
 </div>
 
 

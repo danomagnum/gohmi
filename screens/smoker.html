@@ -1,40 +1,40 @@
 {% include 'nav.html'%}
 {% import 'analog_widgets.html' as analog_widgets with context%}
 
-<div class="sidebyside">
+<div class="sidebyside" hmi-prefix="GaragePLC/Program:Smoker.">
 <div class="flexvert card" style="width: 20%;">
 	<div class="sectionheader">
 		Cooker
 	</div>
-	<canvas class="autoload_value graph" data-target="GaragePLC/Program:Smoker.Temp_Cooker" data-pencolor="#FF0000" width=200 height=200 data-min="100", data-max="300"></canvas>
-	<div class="autoload_value" data-target="GaragePLC/Program:Smoker.Temp_Cooker" style="font-size:36" onChange=round(this,5)></div>
+	<canvas hmi-graph="Temp_Cooker" hmi-pencolor="#FF0000" width=200 height=200 hmi-min="100" hmi-max="300"></canvas>
+	<div hmi-read="Temp_Cooker" style="font-size:36" hmi-format="%.1f"></div>
 </div>
 <div class="flexvert card" style="width: 20%;">
 	<div class="sectionheader">
 		Probes
 	</div>
-	<canvas class="autoload_value graph" data-target="GaragePLC/Program:Smoker.Temp_Probe1_EU" data-pencolor="#FF0000" width=200 height=200 data-min="100", data-max="500"></canvas>
-	<div class="autoload_value" data-target="GaragePLC/Program:Smoker.Temp_Probe1_EU" style="font-size:36" onChange=round(this,5)></div>
-	<canvas class="autoload_value graph" data-target="GaragePLC/Program:Smoker.Temp_Probe2_EU" data-pencolor="#FF0000" width=200 height=200 data-min="100", data-max="500"></canvas>
-	<div class="autoload_value" data-target="GaragePLC/Program:Smoker.Temp_Probe2_EU" style="font-size:36" onChange=round(this,5)></div>
+	<canvas hmi-graph="Temp_Probe1_EU" hmi-pencolor="#FF0000" width=200 height=200 hmi-min="100" hmi-max="500"></canvas>
+	<div hmi-read="Temp_Probe1_EU" style="font-size:36" hmi-format="%.1f"></div>
+	<canvas hmi-graph="Temp_Probe2_EU" hmi-pencolor="#FF0000" width=200 height=200 hmi-min="100" hmi-max="500"></canvas>
+	<div hmi-read="Temp_Probe2_EU" style="font-size:36" hmi-format="%.1f"></div>
 </div>
 
 <div class="flexvert card" style="width: 20%;">
 	<div class="sectionheader">
 		Burner
 	</div>
-	<canvas class="autoload_value graph" data-target="GaragePLC/Program:Smoker.Temp_Burner" data-pencolor="#FF0000" width=200 height=200 data-min="100", data-max="1500"></canvas>
-	<div class="autoload_value" data-target="GaragePLC/Program:Smoker.Temp_Burner" style="font-size:36" onChange=round(this,5)></div>
+	<canvas hmi-graph="Temp_Burner" hmi-pencolor="#FF0000" width=200 height=200 hmi-min="100" hmi-max="1500"></canvas>
+	<div hmi-read="Temp_Burner" style="font-size:36" hmi-format="%.1f"></div>
 </div>
 
 <div class="flexvert card" style="width: 20%;">
-	<div class="autoload_value" data-target="GaragePLC/Program:Smoker.hmi_test"></div>
-	<select class="autoload_value multistate_indicator" data-target="GaragePLC/Program:Smoker.sts_Smoker_Module_RUnning" value="false">
+	<div hmi-read="hmi_test"></div>
+	<select hmi-read="sts_Smoker_Module_RUnning">
 		<option value="false" class="fail">Offline </option>
 		<option value="true" class="ok">Connected</option>
 	</select>
 
-	<select class="autoload_value multistate_indicator" data-target="GaragePLC/Program:Smoker.state" value="false">
+	<select hmi-read="state">
 		<option value="0">Off</option>
 		<option value="10">Purge</option>
 		<option value="20">Ignite</option>
@@ -44,13 +44,13 @@
 		<option value="50">Ramp Down</option>
 		<option value="100">Shutdown</option>
 	</select>
-	<select class="autoload_value multistate_indicator" data-target="GaragePLC/Program:Smoker.hmi_Auger_Mode" value="0">
+	<select hmi-read="hmi_Auger_Mode">
 		<option value="0" class="ng">Auger Unknown</option>
 		<option value="1" class="ok">Auger Auto</option>
 		<option value="2" >Auger Manual On</option>
 		<option value="3" >Auger Manual Off</option>
 	</select>
-	<select class="autoload_value multistate_indicator" data-target="GaragePLC/Program:Smoker.di_Door_Closed" value="0">
+	<select hmi-read="di_Door_Closed">
 		<option value="false" class="ng">Lid Open</option>
 		<option value="true" >Lid Closed</option>
 	</select>
@@ -59,27 +59,27 @@
 
 <div class="flexvert card" style="width: 20%;">
 	<span class="label">Burner SP</span>
-	<input type="number" class="autoload_value" data-target="GaragePLC/Program:Smoker.temp_sp", value=0>
+	<input type="number" hmi-read="temp_sp" hmi-write="temp_sp">
 	<span class="label">Cooker SP</span>
-	<input type="number" class="autoload_value" data-target="GaragePLC/Program:Smoker.cooker_temp_sp", value=0>
+	<input type="number" hmi-read="cooker_temp_sp" hmi-write="cooker_temp_sp">
 	<hr style='width:90%; margin-top:30px'>
 	<span class="label">Autostart</span>
-	<button class="pb_toggle" data-target="GaragePLC/Program:Smoker.enable_autostart" data-press="1" data-release="0">Autostart</button>
-	<select class="autoload_value multistate_indicator" data-target="GaragePLC/Program:Smoker.enable_autostart" value="false">
+	<button hmi-toggle="enable_autostart" hmi-press="1" hmi-release="0">Autostart</button>
+	<select hmi-read="enable_autostart">
 		<option value="false">Off</option>
 		<option value="true" class="ok">On</option>
 	</select>
 	<span class="label">Autostart Time</span>
 	<div>
-		<input class="autoload_value" data-target="GaragePLC/Program:Smoker.autostart_hour", value=0, style='float:left; width:2em'>
+		<input hmi-read="autostart_hour" hmi-write="autostart_hour" style='float:left; width:2em'>
 		<span style='float:left'>:</span>
-		<input class="autoload_value" data-target="GaragePLC/Program:Smoker.autostart_minute", value=0, style='float:left; width:2em'>
+		<input hmi-read="autostart_minute" hmi-write="autostart_minute" style='float:left; width:2em'>
 	</div>
-	<button class="pb_momentary" data-target="GaragePLC/Program:Smoker.hmi_auger_purge" data-press="1" data-release="0">Auger Purge </button>
+	<button hmi-momentary="hmi_auger_purge" hmi-press="1" hmi-release="0">Auger Purge </button>
 	<div class="sidebyside">
-		<div class="autoload_value" data-target="GaragePLC/Program:Smoker.Auger_Purge_Timer.ACC"></div>
+		<div hmi-read="Auger_Purge_Timer.ACC"></div>
 		<div>&nbsp;/&nbsp;</div>
-		<div class="autoload_value" data-target="GaragePLC/Program:Smoker.Auger_Purge_Timer.PRE"></div>
+		<div hmi-read="Auger_Purge_Timer.PRE"></div>
 	</div>
 </div>
 

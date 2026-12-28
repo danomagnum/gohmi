@@ -1,47 +1,54 @@
 <script type="text/javascript">
-function update_graph(element){
+function shiftContext(ctx, w, h, dx, dy) {
+	var clamp = function(high, value) { return Math.max(0, Math.min(high, value)); };
+	var imageData = ctx.getImageData(clamp(w, -dx), clamp(h, -dy), clamp(w, w-dx), clamp(h, h-dy));
+	ctx.clearRect(0, 0, w, h);
+	ctx.putImageData(imageData, 0, 0);
+}
+
+function update_graph(element, value){
 	var ctx = element.getContext( "2d" );
 	var w = element.width;
 	var h = element.height;
 	var shift = 1;
 	var y0 = 0;
 	var y1 = 0;
-	var val = parseFloat(element.innerHTML);
+	var val = Number(value);
 	var secs = 60;
 	var pencolor = "#000000";
 
 
-	if (element.hasAttribute("data-pencolor")){
-		pencolor = element.getAttribute("data-pencolor") ;
+	if (element.hasAttribute("hmi-pencolor")){
+		pencolor = element.getAttribute("hmi-pencolor") ;
 	}
 
-	if (element.hasAttribute("data-secs")){
-		secs = element.getAttribute("data-secs") ;
+	if (element.hasAttribute("hmi-secs")){
+		secs = element.getAttribute("hmi-secs") ;
 	}
 	shift = w / secs;
 	
-	if (! element.hasAttribute("data-y0")){
-		if ( element.hasAttribute("data-min")){
-			y0 = element.getAttribute("data-min") ;
+	if (! element.hasAttribute("hmi-y0")){
+		if ( element.hasAttribute("hmi-min")){
+			y0 = element.getAttribute("hmi-min") ;
 		}
 
 		if (val < y0){
-			element.setAttribute("data-min", val);
+			element.setAttribute("hmi-min", val);
 		}
 	}else{
-		y0 = element.getAttribute("data-y0");
+		y0 = element.getAttribute("hmi-y0");
 	}
 	
-	if (! element.hasAttribute("data-y1")){
-		if (element.hasAttribute("data-max")){
-			y1 = element.getAttribute("data-max") ;
+	if (! element.hasAttribute("hmi-y1")){
+		if (element.hasAttribute("hmi-max")){
+			y1 = element.getAttribute("hmi-max") ;
 		}
 
 		if (val > y1){
-			element.setAttribute("data-max", val);
+			element.setAttribute("hmi-max", val);
 		}
 	}else{
-		y1 = element.getAttribute("data-y1");
+		y1 = element.getAttribute("hmi-y1");
 	}
 
 
@@ -67,13 +74,12 @@ function update_graph(element){
 
 document.addEventListener('DOMContentLoaded', function() {
    // your code here
-	var elements = document.getElementsByClassName("graph");
+	var elements = document.querySelectorAll("[hmi-graph]");
 	[].forEach.call(elements, function(element) {
 
-		observer = new MutationObserver(function(mutationsList, observer) {
-			update_graph(element);
+		element.addEventListener("hmi:update", function(event) {
+			update_graph(element, event.detail.value);
 		});
-		observer.observe(element, {characterData: false, childList: true, attributes: false});
 	});
 }, false);
 
