@@ -43,3 +43,28 @@ button {
 .message {
 	background: #DFD;
 }
+
+table {
+	width: 100%;
+	border-collapse: collapse;
+}
+
+td {
+	padding: 0.5em 0.5em 0.5em 0;
+	border-bottom: 1px solid #DDD;
+}
+
+td + td {
+	width: 3em;
+}
+
+.note {
+	color: #666;
+	font-size: 0.9em;
+}
+
+.check input {
+	display: inline;
+	width: auto;
+	margin: 0 0.25em 0 0;
+}

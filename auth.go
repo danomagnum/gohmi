@@ -263,6 +263,7 @@ func register_auth(mux *http.ServeMux) {
 	mux.Handle("POST /logout", admin_only(http.HandlerFunc(logout)))
 	mux.Handle("GET /admin/{$}", admin_only(http.HandlerFunc(admin_page)))
 	mux.Handle("POST /admin/account", admin_only(http.HandlerFunc(account_submit)))
+	mux.Handle("POST /admin/pages", admin_only(http.HandlerFunc(add_page_submit)))
 	mux.Handle("/admin/call/", admin_only(post_only(Admin)))
 	mux.Handle("/admin/", admin_only(Admin))
 }
@@ -273,6 +274,10 @@ type auth_page struct {
 	Next           string
 	MinPassword    int
 	Drivers, Funcs []string
+	Pages, Parts   []page_link
+	CanEdit        bool
+	HasMenu        bool
+	NewPage        string // what was typed as the name
 }
 
 func show_auth_page(w http.ResponseWriter, name string, status int, page auth_page) {
@@ -409,6 +414,8 @@ func show_admin_page(w http.ResponseWriter, status int, page auth_page) {
 	auth_mutex.Lock()
 	page.User = account.User
 	auth_mutex.Unlock()
+	page.CanEdit, page.HasMenu = *editEnabled, has_menu()
+	page.Pages, page.Parts = list_pages()
 	page.Drivers = slices.Sorted(maps.Keys(Admin.Structs))
 	page.Funcs = slices.Sorted(maps.Keys(Admin.Funcs))
 	show_auth_page(w, "admin.html", status, page)

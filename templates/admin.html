@@ -14,6 +14,39 @@
 {{if .Error}}<p class="error">{{.Error}}</p>{{end}}
 {{if .Message}}<p class="message">{{.Message}}</p>{{end}}
 
+<h2>Pages</h2>
+<table>
+{{range .Pages}}<tr>
+	<td>{{.Name}}{{if .Unsaved}} <span class="note">(unsaved changes)</span>{{end}}</td>
+	<td><a href="/view/{{.Name}}">View</a></td>
+	{{if $.CanEdit}}<td><a href="/edit/{{.Name}}">Edit</a></td>{{end}}
+</tr>
+{{end}}</table>
+{{if .Parts}}<h3>Shared parts</h3>
+<p class="note">Used inside other pages, so changing one changes all of those.</p>
+<table>
+{{range .Parts}}<tr>
+	<td>{{.Name}}{{if .Unsaved}} <span class="note">(unsaved changes)</span>{{end}}</td>
+	<td><a href="/view/{{.Name}}">View</a></td>
+	{{if $.CanEdit}}<td><a href="/edit/{{.Name}}">Edit</a></td>{{end}}
+</tr>
+{{end}}</table>
+{{end}}
+{{if .CanEdit}}<h3>New page</h3>
+<form method="post" action="/admin/pages">
+	<label>Name <input name="name" value="{{.NewPage}}" maxlength="50" autocomplete="off" required></label>
+	{{if .HasMenu}}<label class="check"><input name="menu" type="checkbox" value="1" checked> Add it to the menu</label>
+	{{end}}<button>Add page</button>
+</form>
+{{else}}<p class="note">To edit or add pages, start gohmi with -edit.</p>{{end}}
+
+<h2>Drivers</h2>
+<ul>
+{{range .Drivers}}	<li><a href="/admin/edit/{{.}}">{{.}}</a></li>
+{{end}}</ul>
+{{range .Funcs}}<form method="post" action="/admin/call/{{.}}" class="inline"><button>{{.}}</button></form>
+{{end}}
+
 <h2>Login</h2>
 <form method="post" action="/admin/account">
 	<label>User name <input name="user" value="{{.User}}" autocomplete="username" required></label>
@@ -23,12 +56,5 @@
 	<label>New password again <input name="again" type="password" autocomplete="new-password"></label>
 	<button>Save login</button>
 </form>
-
-<h2>Drivers</h2>
-<ul>
-{{range .Drivers}}	<li><a href="/admin/edit/{{.}}">{{.}}</a></li>
-{{end}}</ul>
-{{range .Funcs}}<form method="post" action="/admin/call/{{.}}" class="inline"><button>{{.}}</button></form>
-{{end}}
 </body>
 </html>
