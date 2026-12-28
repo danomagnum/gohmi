@@ -35,6 +35,9 @@ func web_startup() {
 	mux.HandleFunc("/view/{screen}", api_view)
 	mux.Handle("/static/", staticFileHandler())
 	mux.HandleFunc("/", home)
+	if *editEnabled {
+		register_editor(mux)
+	}
 
 	mux.Handle("/admin/", Admin)
 

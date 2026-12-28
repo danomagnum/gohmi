@@ -6,6 +6,7 @@ require (
 	github.com/danomagnum/admin v0.0.0-20240305035612-52a6d1b7424e
 	github.com/danomagnum/gologix v0.27.0-beta
 	github.com/nikolalohinski/gonja/v2 v2.3.3
+	golang.org/x/net v0.34.0
 
 )
 

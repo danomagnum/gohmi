@@ -21,7 +21,7 @@ startup();
 </script>
 
 <div class="footer">
-<a href="/edit/{{screenid}}">Edit</a>
+{% if editable %}<a href="/edit/{{screenid}}">Edit</a>{% endif %}
 </div>
 </body>
 </html>

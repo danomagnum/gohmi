@@ -1,0 +1,67 @@
+/* The screen editor.  Only loaded by /edit/ pages. */
+body {
+	margin-right: 350px;
+}
+
+/* Things with nothing in them still have to be clickable */
+[hmi-src]:empty:not(hr) {
+	min-height: 1em;
+	min-width: 1em;
+}
+
+#hmi-editor-overlay {
+	position: fixed;
+	inset: 0 340px 0 0;
+	z-index: 1000;
+	touch-action: none;
+}
+
+.hmi-editor-box {
+	position: absolute;
+	z-index: 1001;
+	pointer-events: none;
+	box-sizing: border-box;
+	display: none;
+}
+#hmi-editor-hover { border: 1px dashed #1976d2; }
+#hmi-editor-selected { border: 2px solid #1976d2; background: rgba(25, 118, 210, 0.08); }
+#hmi-editor-drop { background: #e65100; }
+#hmi-editor-drop.inside { background: rgba(230, 81, 0, 0.15); border: 2px solid #e65100; }
+
+#hmi-editor-panel {
+	position: fixed;
+	inset: 0 0 0 auto;
+	width: 340px;
+	box-sizing: border-box;
+	padding: 10px;
+	overflow-y: auto;
+	z-index: 1002;
+	background: #fff;
+	border-left: 1px solid #999;
+	font: 13px sans-serif;
+	color: #000;
+}
+#hmi-editor-panel button {
+	min-height: 0;
+	min-width: 0;
+	padding: 4px 8px;
+	margin: 0 4px 4px 0;
+	font: inherit;
+}
+#hmi-editor-panel h3 { font-size: 14px; margin: 14px 0 6px; }
+#hmi-editor-panel label { display: block; margin: 6px 0; }
+#hmi-editor-panel label > span { display: block; color: #555; }
+#hmi-editor-panel input, #hmi-editor-panel textarea {
+	width: 100%;
+	box-sizing: border-box;
+	font: 13px monospace;
+	padding: 3px;
+}
+#hmi-editor-panel .note { color: #666; font-size: 12px; overflow-wrap: anywhere; }
+#hmi-editor-panel .shared { background: #fff3cd; padding: 6px; }
+#hmi-editor-panel .error { background: #F55; color: #fff; padding: 6px; }
+#hmi-editor-panel .error:empty { display: none; }
+#hmi-editor-panel .path a { color: #1976d2; cursor: pointer; }
+#hmi-editor-panel .options { display: grid; grid-template-columns: 3fr 6fr 3fr auto; gap: 3px; }
+#hmi-editor-panel .options button { margin: 0; }
+#hmi-editor-panel .primary { background: #1976d2; color: #fff; border: 1px solid #1976d2; }
