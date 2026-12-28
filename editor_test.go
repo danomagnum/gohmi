@@ -178,7 +178,9 @@ func TestRealScreens(t *testing.T) {
 
 func TestEditorServer(t *testing.T) {
 	dir := t.TempDir()
-	defer func(old string, on bool) { *screenDir, *editEnabled, undo_stack, drafts = old, on, nil, map[string]draft{} }(*screenDir, *editEnabled)
+	defer func(old string, on bool) {
+		*screenDir, *editEnabled, undo_stack, drafts = old, on, nil, map[string]draft{}
+	}(*screenDir, *editEnabled)
 	*screenDir, *editEnabled = dir, true
 	original := "{% include 'nav.html' %}\n<div class=\"card\">\n\t<div hmi-read=\"A\"></div>\n</div>\n"
 	files := map[string]string{

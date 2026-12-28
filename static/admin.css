@@ -1,0 +1,45 @@
+/* The setup, login and admin pages */
+body {
+	font-family: sans-serif;
+	max-width: 26em;
+	margin: 2em auto;
+	padding: 0 1em;
+}
+
+label {
+	display: block;
+	margin-bottom: 1em;
+}
+
+input {
+	display: block;
+	box-sizing: border-box;
+	width: 100%;
+	margin-top: 0.25em;
+	padding: 0.5em;
+	font-size: 1em;
+}
+
+button {
+	padding: 0.5em 1em;
+	font-size: 1em;
+}
+
+.inline {
+	display: inline-block;
+	margin: 0 0.5em 0.5em 0;
+}
+
+.logout {
+	float: right;
+}
+
+.error, .message {
+	padding: 0.5em;
+	background: #FDD;
+	color: #000;
+}
+
+.message {
+	background: #DFD;
+}

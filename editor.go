@@ -24,7 +24,7 @@ import (
 	"github.com/nikolalohinski/gonja/v2/loaders"
 )
 
-var editEnabled = flag.Bool("edit", false, "Enable the screen editor. Anyone who can reach the server can then change the screen files")
+var editEnabled = flag.Bool("edit", false, "Enable the screen editor. Using it needs https and the admin login")
 
 func register_editor(mux *http.ServeMux) {
 	mux.HandleFunc("GET /edit/{screen}", edit_page)

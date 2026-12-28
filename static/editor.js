@@ -491,12 +491,12 @@
 	}
 
 	async function trend_help(input, label, element){
-		var parent = element.closest("[hmi-historian]");
-		if (!parent) return;
+		var address = window.hmi_historian_address(element);
+		if (address === null) return;
 		var note = make("span", {className: "note"});
 		label.append(note);
 		try{
-			var result = await request(parent.getAttribute("hmi-historian").replace(/\/+$/, "") + "/api/fields");
+			var result = await request(address + "/api/fields");
 			var id = "hmi-editor-list-" + help_count++;
 			label.append(datalist(id, result.fields.map(function(f){ return f.name; })));
 			input.setAttribute("list", id);

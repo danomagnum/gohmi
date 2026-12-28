@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Set up the HMI</title>
+<link rel="stylesheet" href="/static/admin.css">
+</head>
+<body>
+
+<h1>Set up the HMI</h1>
+<p>Choose the login for the admin page and the screen editor.</p>
+{{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+<form method="post" action="/setup">
+	<label>User name <input name="user" value="{{.User}}" autocomplete="username" required></label>
+	<label>Password (at least {{.MinPassword}} characters)
+		<input name="password" type="password" minlength="{{.MinPassword}}" autocomplete="new-password" required autofocus></label>
+	<label>Password again <input name="again" type="password" autocomplete="new-password" required></label>
+	<button>Save</button>
+</form>
+</body>
+</html>

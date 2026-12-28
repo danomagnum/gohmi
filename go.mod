@@ -1,6 +1,6 @@
 module gohmi
 
-go 1.22.0
+go 1.24.0
 
 require (
 	github.com/danomagnum/admin v0.0.0-20240305035612-52a6d1b7424e

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/tls"
 	"embed"
 	"flag"
 	"fmt"
@@ -16,18 +17,17 @@ import (
 //go:embed static/*
 var staticFiles embed.FS
 
-var NOHTTPS = flag.Bool("nohttps", false, "Disable https server")
+var NOHTTPS = flag.Bool("nohttps", false, "Disable https server. The admin and edit pages only work over https")
 var NOHTTP = flag.Bool("nohttp", false, "Disable http server")
 var portflag = flag.Int("port", 8000, "Port to listen for http connections on")
 var sslportflag = flag.Int("sslport", 8001, "Port to listen for https connections on")
 
 var Admin *admin.Admin
 
-func web_startup() {
-
+// web_routes sets up all the http targets and assigns them to functions.
+func web_routes() http.Handler {
 	mux := http.NewServeMux()
 
-	// Here we set up all the http targets and assign them to functions.
 	//mux.HandleFunc("/", api_version)
 	mux.HandleFunc("/read/{driver}/{tag...}", api_read)
 	mux.HandleFunc("/read_multi/", api_read_multi)
@@ -35,17 +35,25 @@ func web_startup() {
 	mux.HandleFunc("/view/{screen}", api_view)
 	mux.Handle("/static/", staticFileHandler())
 	mux.HandleFunc("/", home)
+	register_auth(mux)
+	register_historian(mux)
 	if *editEnabled {
-		register_editor(mux)
+		editor := http.NewServeMux()
+		register_editor(editor)
+		mux.Handle("/edit/", admin_only(editor))
+		mux.Handle("/editor/", admin_only(editor))
 	}
+	return mux
+}
 
-	mux.Handle("/admin/", Admin)
+func web_startup() {
+	load_account()
 
 	for _, d := range drivers {
 		Admin.RegisterStruct(d.Name(), d)
 	}
 
-	var handler http.Handler = mux
+	handler := web_routes()
 
 	if *basicHTTPAuthEnabled {
 
@@ -75,24 +83,27 @@ func web_startup() {
 	}
 
 	if !*NOHTTPS {
+		cert, err := load_certificate()
+		if err != nil {
+			log.Printf("Not starting HTTPS server, so the admin and edit pages won't work: %v", err)
+			return
+		}
 		go func() {
 			tls_port := fmt.Sprintf(":%v", *sslportflag)
-			certFile := "cert.crt"
-			keyFile := "key.pem"
-
 			https_server := &http.Server{
 				Addr:              tls_port,
 				ReadHeaderTimeout: time.Minute,
 				Handler:           handler,
+				TLSConfig:         &tls.Config{Certificates: []tls.Certificate{cert}},
 			}
 			log.Printf("Starting HTTPS server on %s", tls_port)
-			err := https_server.ListenAndServeTLS(certFile, keyFile)
+			err := https_server.ListenAndServeTLS("", "")
 			if err != nil {
 				log.Printf("Problem with https server. %v", err)
 			}
 		}()
 	} else {
-		log.Printf("Not starting HTTPS server (NOHTTPS = true)")
+		log.Printf("Not starting HTTPS server (NOHTTPS = true). The admin and edit pages won't work without it")
 	}
 
 }
@@ -120,5 +131,9 @@ func staticFileHandler() http.Handler {
 }
 
 func home(w http.ResponseWriter, req *http.Request) {
+	if needs_setup() {
+		http.Redirect(w, req, "/setup", http.StatusSeeOther)
+		return
+	}
 	http.Redirect(w, req, "/view/home", http.StatusSeeOther)
 }

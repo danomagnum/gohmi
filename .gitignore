@@ -19,3 +19,9 @@
 
 # Go workspace file
 go.work
+
+# The admin login and the https certificate
+/config/cert.crt
+/config/key.pem
+/config/admin.json
+/config/.admin-*

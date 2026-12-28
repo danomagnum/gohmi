@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log in</title>
+<link rel="stylesheet" href="/static/admin.css">
+</head>
+<body>
+
+<h1>Log in</h1>
+{{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+<form method="post" action="/login">
+	<input type="hidden" name="next" value="{{.Next}}">
+	<label>User name <input name="user" value="{{.User}}" autocomplete="username" required {{if not .User}}autofocus{{end}}></label>
+	<label>Password <input name="password" type="password" autocomplete="current-password" required {{if .User}}autofocus{{end}}></label>
+	<button>Log in</button>
+</form>
+<p><a href="/view/home">Back to the HMI</a></p>
+</body>
+</html>

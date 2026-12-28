@@ -13,6 +13,7 @@
 //                        fields it records.  hmi-hours, hmi-min, hmi-max and hmi-pencolor (also comma
 //                        separated) set it up.  hmi-average smooths it over that many seconds.  The historian's address comes from the closest
 //                        hmi-historian="http://host:port", normally on the body.
+//                        Screens opened over https get the graphs through this server instead.
 //
 //   hmi-format="%.1f"    sprintf format for hmi-read.
 //   hmi-prefix="PLC/Program:Main."
@@ -204,10 +205,20 @@ var hmi = (function(){
 		return (element.getAttribute(attr) || "").split(",").map(function(s){ return s.trim(); }).filter(Boolean);
 	}
 
+	// Where to get historian graphs for this element, or null.  Browsers block http inside of https
+	// pages, so those go through this server, which only knows the address on the body.
+	window.hmi_historian_address = function(element){
+		var parent = element.closest("[hmi-historian]");
+		if (!parent) return null;
+		var address = parent.getAttribute("hmi-historian").replace(/\/+$/, "");
+		if (location.protocol === "https:" && address.startsWith("http:") && parent === document.body) return "/historian";
+		return address;
+	};
+
 	function setup_trends(){
 		document.querySelectorAll("iframe[hmi-trend]").forEach(function(element){
-			var parent = element.closest("[hmi-historian]");
-			if (!parent){
+			var address = window.hmi_historian_address(element);
+			if (address === null){
 				console.error("no hmi-historian address for", element);
 				return;
 			}
@@ -218,7 +229,7 @@ var hmi = (function(){
 				var value = element.getAttribute("hmi-" + name);
 				if (value) query.set(name, value);
 			});
-			element.src = parent.getAttribute("hmi-historian").replace(/\/+$/, "") + "/graph?" + query;
+			element.src = address + "/graph?" + query;
 		});
 	}
 
