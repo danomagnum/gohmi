@@ -279,8 +279,11 @@ func scan_screens() ([]string, map[string][]string) {
 					if tag == "" || has_template(tag) {
 						continue
 					}
-					if !strings.Contains(tag, "/") {
+					if strings.HasPrefix(tag, ".") {
 						tag = source_prefix(src, el) + tag
+					}
+					if strings.HasPrefix(tag, ".") || has_template(tag) {
+						continue // the rest of the prefix isn't in this file
 					}
 					tags = append(tags, tag)
 				}
@@ -292,15 +295,23 @@ func scan_screens() ([]string, map[string][]string) {
 	return slices.Compact(tags), used_by
 }
 
+// source_prefix does the same as prefix_of in main.js: a prefix that starts with a "." goes after the one
+// it is inside of.  The result still starts with a "." if this file has no complete prefix for it.
 func source_prefix(src string, el *element) string {
+	prefix := ""
 	for ; el != nil; el = el.parent {
 		for _, a := range el.attributes(src) {
-			if a.name == "hmi-prefix" {
-				return html.UnescapeString(a.raw)
+			if a.name != "hmi-prefix" || a.raw == "" {
+				continue
+			}
+			part := html.UnescapeString(a.raw)
+			prefix = part + prefix
+			if !strings.HasPrefix(part, ".") {
+				return prefix
 			}
 		}
 	}
-	return ""
+	return prefix
 }
 
 // ---- one element ----

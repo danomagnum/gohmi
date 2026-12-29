@@ -27,7 +27,7 @@
 		"hmi-format":      {label: "Format, like %.1f F"},
 		"hmi-press":       {label: "Value when pressed / on (default 1)"},
 		"hmi-release":     {label: "Value when released / off (default 0)"},
-		"hmi-prefix":      {label: "Tag prefix for everything inside"},
+		"hmi-prefix":      {label: "Tag prefix (start it with . to add to the outer one)"},
 		"class":           {label: "Class (look)"},
 		"style":           {label: "Style, like width: 20%"}
 	};
@@ -457,12 +457,11 @@
 	var help_count = 0;
 
 	function tag_help(input, label, element){
-		var parent = element.closest("[hmi-prefix]");
-		var prefix = parent ? parent.getAttribute("hmi-prefix") : "";
+		var prefix = hmi.prefix_of(element);
 		var id = "hmi-editor-list-" + help_count++;
 		var note = make("span", {className: "note"});
 		label.append(datalist(id, page.tags.map(function(tag){
-			return prefix && tag.startsWith(prefix) ? tag.slice(prefix.length) : tag;
+			return prefix && tag.startsWith(prefix + ".") ? tag.slice(prefix.length) : tag;
 		})), note);
 		input.setAttribute("list", id);
 
@@ -474,14 +473,20 @@
 				note.textContent = "";
 				return;
 			}
-			if (!tag.includes("/")) tag = prefix + tag;
+			if (tag.startsWith(".")) tag = prefix + tag;
+			if (tag.startsWith(".")){
+				note.textContent = "Nothing around this has a complete prefix for " + tag;
+				return;
+			}
 			var value;
 			try{
 				value = (await request("/read_multi/", [tag]))[tag];
 			} catch (error) {
 				value = null;
 			}
-			note.textContent = tag + (value === null || value === undefined ? " can't be read" : " = " + value);
+			if (value !== null && value !== undefined) note.textContent = tag + " = " + value;
+			else if (prefix && !tag.includes("/")) note.textContent = tag + " can't be read. Start it with a . to use the prefix " + prefix;
+			else note.textContent = tag + " can't be read";
 		}
 		input.addEventListener("input", function(){
 			clearTimeout(timer);

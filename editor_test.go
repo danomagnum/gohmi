@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -265,5 +266,41 @@ func TestEditorServer(t *testing.T) {
 	}
 	if info, _ := os.Stat(filepath.Join(dir, "s.html")); info.Mode().Perm() != 0640 {
 		t.Errorf("file mode changed to %v", info.Mode())
+	}
+}
+
+func TestPrefixes(t *testing.T) {
+	defer func(old string) { *screenDir = old }(*screenDir)
+	*screenDir = t.TempDir()
+	src := `<div hmi-read=".orphan"></div>
+<div hmi-prefix=".Part"><div hmi-read=".orphan"></div></div>
+<div hmi-prefix="PLC/Program:Main" hmi-read=".Same">
+	<div hmi-read=".Speed"></div>
+	<div hmi-write="Other/Tag"></div>
+	<div hmi-read="Bare"></div>
+	<div hmi-prefix=".Motor[1]">
+		<div hmi-toggle=".Run"></div>
+		<div hmi-prefix=""><div hmi-graph=".Amps"></div></div>
+		<div hmi-prefix=".Drive"><div hmi-momentary=".Reset"></div></div>
+		<div hmi-prefix="PLC2/UDT"><div hmi-read=".New"></div></div>
+	</div>
+</div>
+<div hmi-prefix="{{ base }}"><div hmi-read=".Unknown"></div></div>
+`
+	if err := os.WriteFile(filepath.Join(*screenDir, "s.html"), []byte(src), 0640); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"Bare",
+		"Other/Tag",
+		"PLC/Program:Main.Motor[1].Amps",
+		"PLC/Program:Main.Motor[1].Drive.Reset",
+		"PLC/Program:Main.Motor[1].Run",
+		"PLC/Program:Main.Same",
+		"PLC/Program:Main.Speed",
+		"PLC2/UDT.New",
+	}
+	if tags, _ := scan_screens(); !slices.Equal(tags, want) {
+		t.Errorf("got  %q\nwant %q", tags, want)
 	}
 }

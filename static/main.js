@@ -16,9 +16,12 @@
 //                        Screens opened over https get the graphs through this server instead.
 //
 //   hmi-format="%.1f"    sprintf format for hmi-read.
-//   hmi-prefix="PLC/Program:Main."
-//                        Put in front of the tags on this element and everything inside of it.
-//                        Tags containing a "/" are already complete and don't get the prefix.
+//   hmi-prefix="PLC/Program:Main"
+//                        Put in front of the tags that start with a "." on this element and everything
+//                        inside of it, so ".Speed" is PLC/Program:Main.Speed.  Tags that don't start
+//                        with a "." are already complete.
+//                        A prefix that starts with a "." goes after the prefix it is inside of, so
+//                        hmi-prefix=".Motor[1]" in there makes ".Speed" PLC/Program:Main.Motor[1].Speed.
 //
 // After each read an "hmi:update" event is fired with detail = {tag, value, text}.
 // Classes set at runtime: hmi-stale (no good value for the tag) and hmi-error (last write failed).
@@ -35,13 +38,24 @@ var hmi = (function(){
 		return new Promise(function(resolve){ setTimeout(resolve, ms); });
 	}
 
+	// The whole prefix for tags on an element.  It still starts with a "." if there is no complete prefix
+	// for it to go after.  source_prefix in editor.go does the same thing for the source files.
+	function prefix_of(element){
+		var prefix = "";
+		for (; element; element = element.parentElement){
+			var part = element.getAttribute("hmi-prefix");
+			if (!part) continue;
+			prefix = part + prefix;
+			if (!part.startsWith(".")) break;
+		}
+		return prefix;
+	}
+
 	// Get the full tag path from one of an element's attributes, or null if there isn't one.
 	function tag_of(element, attr){
 		var tag = element.getAttribute(attr);
 		if (!tag) return null;
-		if (tag.includes("/")) return tag;
-		var parent = element.closest("[hmi-prefix]");
-		return parent ? parent.getAttribute("hmi-prefix") + tag : tag;
+		return tag.startsWith(".") ? prefix_of(element) + tag : tag;
 	}
 
 	function read_tag_of(element){
@@ -347,7 +361,7 @@ var hmi = (function(){
 		poll();
 	}
 
-	return {start: start, write: write, submit: submit, tag_of: tag_of};
+	return {start: start, write: write, submit: submit, tag_of: tag_of, prefix_of: prefix_of};
 })();
 
 function startup(){

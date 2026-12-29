@@ -1,28 +1,28 @@
 {% include 'nav.html'%}
 {% include 'analog_widgets.html'%}
-<div class="sidebyside" hmi-prefix="GaragePLC/Program:Shed.">
+<div class="sidebyside" hmi-prefix="GaragePLC/Program:Shed">
 <div class="flexvert card" style="width: 20%;">
 	<div class="sectionheader">
 		Shed
 	</div>
 	<span>RH %</span>
-	<canvas hmi-graph="RH1" 
+	<canvas hmi-graph=".RH1" 
 		hmi-pencolor="#FF0000"
 		hmi-min="0" 
 		hmi-max="100" 
 		width=200 
 		height=200>
 	</canvas>
-	<div hmi-read="RH1"></div>
+	<div hmi-read=".RH1"></div>
 
 	<span>Temp</span>
-	<canvas hmi-graph="Temp1" 
+	<canvas hmi-graph=".Temp1" 
 	hmi-pencolor="#FF0000" 
 	hmi-min="-40" 
 	hmi-max="120"
 	width=200 
 	height=200></canvas>
-	<div hmi-read="Temp1"></div>
+	<div hmi-read=".Temp1"></div>
 </div>
 
 
@@ -31,24 +31,24 @@
 		Outside
 	</div>
 	<span>RH %</span>
-	<canvas hmi-graph="RH2" 
+	<canvas hmi-graph=".RH2" 
 		hmi-pencolor="#FF0000" 
 		hmi-min="0" 
 		hmi-max="100" 
 		width=200 
 		height=200>
 	</canvas>
-	<div hmi-read="RH2"></div>
+	<div hmi-read=".RH2"></div>
 
 	<span>Temp</span>
-	<canvas hmi-graph="Temp2" 
+	<canvas hmi-graph=".Temp2" 
 		hmi-pencolor="#FF0000" 
 		hmi-min="-40" 
 		hmi-max="120"
 		width=200 
 		height=200>
 	</canvas>
-	<div hmi-read="Temp2"></div>
+	<div hmi-read=".Temp2"></div>
 </div>
 
 <div class="flexvert card" style="width: 20%;">
@@ -56,7 +56,7 @@
 		Fan
 	</div>
 	<span>Fan Controller State:</span>
-	<select hmi-read="fan_state">
+	<select hmi-read=".fan_state">
 		<option value="0">Standby</option>
 		<option value="10" class="ok">Running</option>
 		<option value="20" class="warn">Restart Delay</option>
@@ -65,14 +65,14 @@
 
 
 	<span>Fan Status:</span>
-	<select hmi-read="do_fan_run">
+	<select hmi-read=".do_fan_run">
 		<option value="false">Fan Off</option>
 		<option value="true" class="ok">Fan Running</option>
 	</select>
 
 
-	<button hmi-momentary="hmi_start" >Start</button>
-	<button hmi-momentary="hmi_stop" >Stop</button>
+	<button hmi-momentary=".hmi_start" >Start</button>
+	<button hmi-momentary=".hmi_stop" >Stop</button>
 </div>
 
 
